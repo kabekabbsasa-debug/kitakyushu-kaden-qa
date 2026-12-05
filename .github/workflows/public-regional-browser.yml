@@ -1,0 +1,42 @@
+name: Public regional aircon browser regression
+on:
+  push:
+    branches: [main]
+    paths: [qa/regional-browser-request.json]
+permissions:
+  contents: read
+concurrency:
+  group: regional-browser
+  cancel-in-progress: false
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    env:
+      QA_ENGINE: ${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned browser engine
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts playwright@1.57.0 --no-audit --no-fund
+          npx playwright install --with-deps "${QA_ENGINE}"
+      - name: Compare read-only public pages
+        run: |
+          node --check qa/regional-browser.cjs
+          node qa/regional-browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: regional-browser-${{ matrix.engine }}
+          path: evidence/regional-browser.json
+          retention-days: 14
+          if-no-files-found: warn
