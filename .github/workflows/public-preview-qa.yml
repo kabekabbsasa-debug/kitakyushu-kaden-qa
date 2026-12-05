@@ -1,0 +1,42 @@
+name: Public-safe preview read-only QA
+on:
+  push:
+    branches: [main]
+    paths: [qa/preview-request.json]
+permissions:
+  contents: read
+concurrency:
+  group: public-preview-qa
+  cancel-in-progress: false
+jobs:
+  audit:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate explicitly public-safe preview
+        run: |
+          node - <<'JS'
+          const fs=require('node:fs');
+          const r=require('./qa/preview-request.json');
+          if(r.public_safe!==true||!['smoke','full'].includes(r.mode)||!/^https:\/\/[a-f0-9]{8,32}\.kitakyushu-kaden\.pages\.dev$/.test(r.origin))process.exit(1);
+          fs.appendFileSync(process.env.GITHUB_ENV,'QA_MODE='+r.mode+'\nQA_BASE='+r.origin+'\n');
+          JS
+      - name: Install standard browser engines
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts playwright@1.57.0 --no-audit --no-fund
+          npx playwright install --with-deps chromium webkit
+      - name: Run public read-only checks
+        run: |
+          node --check qa/audit.cjs
+          node qa/audit.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qa-summary
+          path: evidence/summary.json
+          retention-days: 7
+          if-no-files-found: warn
