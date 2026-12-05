@@ -1,13 +1,17 @@
 const {chromium,webkit}=require('playwright');
 const fs=require('node:fs');
-const base='https://kitakyushu-kaden.jp';
+const production='https://kitakyushu-kaden.jp';
+const base=process.env.QA_BASE||production;
+const preview=base!==production;
+if(preview&&!/^https:\/\/[a-f0-9]{8,32}\.kitakyushu-kaden\.pages\.dev$/.test(base))throw Error('Invalid preview deployment origin');
 const mode=process.env.QA_MODE;
 if(!['smoke','full'].includes(mode))throw Error('Invalid mode');
 const core=['/','/aircon','/refrigerator','/washing-machine','/drum-washing-machine','/television','/blu-ray-recorder','/models','/contact','/estimate-prep'];
 const engines=[['chromium',chromium],['webkit',webkit]];
-const report={mode,pages:[],functions:[],resources:[],errors:[]};
+const report={mode,environment:preview?'preview':'production',pages:[],functions:[],resources:[],errors:[]};
 const assets=new Set(),deadline=Date.now()+15*60*1000;
 function safe(u){try{const x=new URL(u);return x.origin===base&&!x.username&&!x.password&&!/\/(?:api|cdn-cgi)(?:\/|$)/i.test(x.pathname)}catch{return false}}
+function publicLoc(u){try{const x=new URL(u);return x.origin===production&&!x.username&&!x.password&&!x.search&&!x.hash&&!/\/(?:api|cdn-cgi)(?:\/|$)/i.test(x.pathname)}catch{return false}}
 function norm(u){try{const x=new URL(u);return x.origin+x.pathname.replace(/\/$/,'')}catch{return ''}}
 async function get(url,method='GET'){if(!safe(url))throw Error('Invalid target');return fetch(url,{method,redirect:'manual',signal:AbortSignal.timeout(10000)})}
 function collect(u){if(safe(u)){const x=new URL(u);x.search='';x.hash='';assets.add(x.href)}}
@@ -25,7 +29,7 @@ async function pageAudit(p,path,engine,width){
  return {overflow:Math.max(0,document.documentElement.scrollWidth-innerWidth),canonical:document.querySelector('link[rel=canonical]')?.href,robots:[...document.querySelectorAll('meta[name=robots],meta[name=googlebot]')].map(e=>e.content).join(','),title:!!document.title.trim(),h1:!!document.querySelector('h1'),json,broken:imgs.filter(i=>i.complete&&i.currentSrc&&!i.naturalWidth).length,missingAlt:imgs.filter(i=>!i.hasAttribute('alt')).length,links:[...document.querySelectorAll('a[href],script[src],link[rel=stylesheet],img[src],source[srcset],img[srcset]')].flatMap(e=>{const a=[e.href,e.src];const ss=e.getAttribute('srcset');if(ss)a.push(...ss.split(',').map(x=>x.trim().split(/\s+/)[0]));return a.filter(Boolean).map(x=>{try{return new URL(x,location.href).href}catch{return ''}})})}
  });
  row.overflow=d.overflow;row.missingAlt=d.missingAlt;
- for(const [flag,bad] of Object.entries({http:row.http!==200,overflow:d.overflow>1,canonical:!d.canonical||norm(d.canonical)!==norm(base+path),noindex:/\bnoindex\b/i.test(d.robots+','+(r?.headers()['x-robots-tag']||'')),title:!d.title,h1:!d.h1,jsonld:d.json,images:d.broken,javascript:js,resource:res,alt:d.missingAlt}))if(bad)row.issues.push(flag);
+ for(const [flag,bad] of Object.entries({http:row.http!==200,overflow:d.overflow>1,canonical:!d.canonical||norm(d.canonical)!==norm(production+path),noindex:/\bnoindex\b/i.test(d.robots)||(!preview&&/\bnoindex\b/i.test(r?.headers()['x-robots-tag']||'')),previewIndexable:preview&&!/\bnoindex\b/i.test(r?.headers()['x-robots-tag']||''),title:!d.title,h1:!d.h1,jsonld:d.json,images:d.broken,javascript:js,resource:res,alt:d.missingAlt}))if(bad)row.issues.push(flag);
  if(engine==='chromium'&&width===390)d.links.forEach(collect);
  }catch{row.issues.push('navigation-error')}finally{p.off('pageerror',err);p.off('response',response)}
  report.pages.push(row);
@@ -48,7 +52,7 @@ async function functions(name,type){
 }
 (async()=>{
  try{
- const s=await get(base+'/sitemap.xml');if(!s.ok)throw Error('sitemap HTTP');const xml=await s.text();const locs=[...xml.matchAll(/<loc>\s*([^<]+)\s*<\/loc>/g)].map(m=>m[1].trim());if(!locs.length||locs.length>500||!locs.every(safe))throw Error('sitemap scope');const paths=[...new Set(locs.map(u=>new URL(u).pathname))];report.sitemapCount=paths.length;
+ const s=await get(base+'/sitemap.xml');if(!s.ok)throw Error('sitemap HTTP');const xml=await s.text();const locs=[...xml.matchAll(/<loc>\s*([^<]+)\s*<\/loc>/g)].map(m=>m[1].trim());if(!locs.length||locs.length>500||!locs.every(publicLoc))throw Error('sitemap scope');const paths=[...new Set(locs.map(u=>new URL(u).pathname))];report.sitemapCount=paths.length;
  const robots=await get(base+'/robots.txt');const txt=await robots.text();report.robotsOk=robots.ok&&/^Sitemap:\s*https:\/\/kitakyushu-kaden\.jp\/sitemap\.xml\s*$/im.test(txt)&&!/^\s*Disallow:\s*\/\s*$/im.test(txt);
  report.notFound=(await get(base+'/qa-nonexistent-check-20261205')).status;
  const selected=mode==='full'?paths:['/','/aircon','/models','/contact'],edges=mode==='full'?core:['/'];report.expected=selected.length*2+edges.length*(mode==='full'?4:2);
@@ -56,7 +60,7 @@ async function functions(name,type){
  if(mode==='full'){const visited=new Set(report.pages.filter(r=>r.http===200).map(r=>base+r.path));const target=[...assets].filter(u=>!visited.has(u));report.resourceExpected=target.length;if(target.length>1200)throw Error('resource limit');let i=0;await Promise.all(Array.from({length:4},async()=>{while(i<target.length){if(Date.now()>deadline)throw Error('resource deadline');const url=target[i++];let status;try{status=(await get(url,'HEAD')).status;if(status===405)status=(await get(url)).status}catch{}report.resources.push({pass:status>=200&&status<400})}}))}
  }catch(e){report.errors.push(String(e.message).replace(/https?:\/\/\S+/g,'[url]').slice(0,120))}
  const flags=report.pages.filter(r=>r.issues.length),failed=report.functions.filter(r=>!r.pass);
- const summary={mode,sitemapCount:report.sitemapCount,robotsOk:report.robotsOk,notFound:report.notFound,expectedPages:report.expected,actualPages:report.pages.length,pageFailures:flags.length,functionalPass:report.functions.length-failed.length,functionalFail:failed.length,resourceExpected:report.resourceExpected??0,resourceChecked:report.resources.length,resourceFailures:report.resources.filter(r=>!r.pass).length,errors:report.errors};
+ const summary={mode,environment:report.environment,sitemapCount:report.sitemapCount,robotsOk:report.robotsOk,notFound:report.notFound,expectedPages:report.expected,actualPages:report.pages.length,pageFailures:flags.length,functionalPass:report.functions.length-failed.length,functionalFail:failed.length,resourceExpected:report.resourceExpected??0,resourceChecked:report.resources.length,resourceFailures:report.resources.filter(r=>!r.pass).length,errors:report.errors};
  summary.pass=!summary.errors.length&&summary.robotsOk===true&&summary.notFound===404&&summary.expectedPages===summary.actualPages&&report.functions.length===(mode==='full'?22:10)&&!summary.pageFailures&&!summary.functionalFail&&!summary.resourceFailures&&summary.resourceExpected===summary.resourceChecked;
  fs.mkdirSync('evidence',{recursive:true});fs.writeFileSync('evidence/summary.json',JSON.stringify({summary,flags,failed},null,2));console.log('QA_SUMMARY '+JSON.stringify(summary));console.log('QA_FLAGS '+JSON.stringify(flags.slice(0,40)));console.log('QA_FAILED_FUNCTIONS '+JSON.stringify(failed));if(!summary.pass)process.exitCode=1;
 })().catch(()=>{console.error('QA fatal');process.exitCode=1});
