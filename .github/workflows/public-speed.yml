@@ -1,0 +1,55 @@
+name: Public mobile speed baseline
+on:
+  push:
+    branches: [main]
+    paths: [qa/speed-request.json]
+permissions:
+  contents: read
+concurrency:
+  group: public-speed-baseline
+  cancel-in-progress: false
+jobs:
+  speed:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      max-parallel: 13
+      matrix:
+        include:
+          - {id: home, path: '/'}
+          - {id: aircon, path: '/aircon'}
+          - {id: yahatanishi, path: '/yahatanishi-aircon'}
+          - {id: nakama, path: '/nakama-aircon'}
+          - {id: nogata, path: '/nogata-aircon'}
+          - {id: refrigerator, path: '/refrigerator'}
+          - {id: washing, path: '/washing-machine'}
+          - {id: drum, path: '/drum-washing-machine'}
+          - {id: tv, path: '/television'}
+          - {id: recorder, path: '/blu-ray-recorder'}
+          - {id: models, path: '/models'}
+          - {id: contact, path: '/contact'}
+          - {id: disposal, path: '/kitakyushu-refrigerator-disposal'}
+    env:
+      QA_PATH: ${{ matrix.path }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned measurement tools
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund lighthouse@12.8.2 chrome-launcher@1.2.0
+          google-chrome --version
+      - name: Measure three cold browser visits
+        run: node qa/speed.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: speed-${{ matrix.id }}
+          path: speed-evidence/result.json
+          retention-days: 30
+          if-no-files-found: warn
