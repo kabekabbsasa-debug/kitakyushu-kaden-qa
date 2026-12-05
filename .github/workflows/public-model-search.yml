@@ -1,0 +1,76 @@
+name: Public model search preview regression and paired speed
+on:
+  push:
+    branches: [main]
+    paths: [qa/model-search-request.json]
+permissions:
+  contents: read
+concurrency:
+  group: public-model-search
+  cancel-in-progress: false
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    env:
+      QA_ENGINE: ${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          npm install --no-save --package-lock=false --ignore-scripts playwright@1.57.0 --no-audit --no-fund
+          npx playwright install --with-deps "${QA_ENGINE}"
+          node --check qa/model-search-browser.cjs
+          node qa/model-search-browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: model-browser-${{ matrix.engine }}
+          path: model-evidence/browser.json
+          retention-days: 14
+          if-no-files-found: warn
+  speed:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [production, preview]
+    env:
+      QA_PATH: /models
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python3 - <<'PY'
+          import os,json,re,pathlib
+          r=json.loads(pathlib.Path('qa/model-search-request.json').read_text())
+          assert set(r)=={'origin','public_safe','request_id'}
+          assert r['public_safe'] is True
+          assert re.fullmatch(r'https://[a-f0-9]{8,32}\.kitakyushu-kaden\.pages\.dev',r['origin'])
+          origin='https://kitakyushu-kaden.jp' if os.environ['TARGET']=='production' else r['origin']
+          with open(os.environ['GITHUB_ENV'],'a') as f:f.write('QA_ORIGIN='+origin+'\n')
+          PY
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund lighthouse@12.8.2 chrome-launcher@1.2.0
+          node qa/model-search-speed.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: model-speed-${{ matrix.target }}
+          path: speed-evidence/result.json
+          retention-days: 14
+          if-no-files-found: warn
