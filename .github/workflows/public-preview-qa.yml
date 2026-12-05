@@ -22,7 +22,7 @@ jobs:
           node - <<'JS'
           const fs=require('node:fs');
           const r=require('./qa/preview-request.json');
-          if(r.public_safe!==true||!['smoke','full'].includes(r.mode)||!/^https:\/\/[a-f0-9]{8,32}\.kitakyushu-kaden\.pages\.dev$/.test(r.origin))process.exit(1);
+          if(r.public_safe!==true||!['smoke','full','gate'].includes(r.mode)||!/^https:\/\/[a-f0-9]{8,32}\.kitakyushu-kaden\.pages\.dev$/.test(r.origin))process.exit(1);
           fs.appendFileSync(process.env.GITHUB_ENV,'QA_MODE='+r.mode+'\nQA_BASE='+r.origin+'\n');
           JS
       - name: Install standard browser engines
