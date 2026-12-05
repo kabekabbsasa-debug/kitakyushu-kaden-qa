@@ -1,6 +1,6 @@
 {
-  "mode": "gate",
-  "origin": "https://a02885f3.kitakyushu-kaden.pages.dev",
+  "mode": "full",
+  "origin": "https://a7f3ebd2.kitakyushu-kaden.pages.dev",
   "public_safe": true,
-  "request_id": "v11-a03-render-gate-20261206-05"
+  "request_id": "v11-final-full-regression-20261206-07"
 }
