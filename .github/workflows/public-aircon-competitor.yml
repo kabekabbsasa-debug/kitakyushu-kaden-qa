@@ -1,0 +1,43 @@
+name: Public aircon competitor and LCP diagnostic
+on:
+  push:
+    branches: [main]
+    paths: [qa/aircon-competitor-request.json]
+permissions:
+  contents: read
+concurrency:
+  group: public-aircon-competitor
+  cancel-in-progress: false
+jobs:
+  speed:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [preview, treasure, hands, max]
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund lighthouse@12.8.2 chrome-launcher@1.2.0 playwright@1.57.0
+      - name: Install Chromium
+        run: npx playwright install chromium
+      - name: Verify real public page, no interactions or submissions
+        run: node qa/aircon-competitor-screen.mjs
+      - name: Measure three cold visits
+        run: node qa/aircon-competitor-diagnostic.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: aircon-competitor-${{ matrix.target }}
+          path: |
+            speed-evidence/result.json
+            speed-evidence/screen.json
+          retention-days: 14
+          if-no-files-found: warn
