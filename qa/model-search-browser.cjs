@@ -5,7 +5,7 @@ assert.equal(request.public_safe,true);assert.match(request.origin,/^https:\/\/[
 const prod='https://kitakyushu-kaden.jp',preview=request.origin;
 const engine=process.env.QA_ENGINE;assert(['chromium','webkit'].includes(engine));
 const output=[];
-const isSpec=p=>/\/assets\/kdc-(fridge|washer)-(verified-specs|price-)/.test(p);
+const isSpec=p=>/\/assets\/kdc-(fridge|washer)-(verified-specs|price-)[^/]+\.js$/.test(p);
 async function session(browser,origin,width,query='',block=false){
  const ctx=await browser.newContext({viewport:{width,height:844},deviceScaleFactor:2,isMobile:true,hasTouch:true});
  const requests=[],errors=[];let blocked=false;
