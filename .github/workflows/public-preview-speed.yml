@@ -1,0 +1,55 @@
+name: Public paired aircon mobile speed comparison
+on:
+  push:
+    branches: [main]
+    paths: [qa/preview-speed-request.json]
+permissions:
+  contents: read
+concurrency:
+  group: public-preview-speed
+  cancel-in-progress: false
+jobs:
+  speed:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [production, preview]
+    env:
+      QA_PATH: /aircon
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify isolated target request
+        run: |
+          python3 - <<'PY'
+          import os,json,re,pathlib
+          r=json.loads(pathlib.Path('qa/preview-speed-request.json').read_text())
+          assert set(r)=={'origin','public_safe','request_id'}
+          assert r['public_safe'] is True
+          assert re.fullmatch(r'https://[a-f0-9]{8,32}\.kitakyushu-kaden\.pages\.dev',r['origin'])
+          assert re.fullmatch(r'[A-Za-z0-9_-]{12,80}',r['request_id'])
+          origin='https://kitakyushu-kaden.jp' if os.environ['TARGET']=='production' else r['origin']
+          with open(os.environ['GITHUB_ENV'],'a') as f:f.write('QA_ORIGIN='+origin+'\n')
+          print('PAIRED_SPEED_TARGET',origin)
+          PY
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned measurement tools
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund lighthouse@12.8.2 chrome-launcher@1.2.0
+          google-chrome --version
+      - name: Measure three cold browser visits
+        run: node qa/preview-speed.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: paired-speed-${{ matrix.target }}
+          path: speed-evidence/result.json
+          retention-days: 30
+          if-no-files-found: warn
