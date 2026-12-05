@@ -5,7 +5,7 @@ const base=process.env.QA_BASE||production;
 const preview=base!==production;
 if(preview&&!/^https:\/\/[a-f0-9]{8,32}\.kitakyushu-kaden\.pages\.dev$/.test(base))throw Error('Invalid preview deployment origin');
 const mode=process.env.QA_MODE;
-if(!['smoke','full'].includes(mode))throw Error('Invalid mode');
+if(!['smoke','full','gate'].includes(mode)||(mode==='gate'&&!preview))throw Error('Invalid mode');
 const core=['/','/aircon','/refrigerator','/washing-machine','/drum-washing-machine','/television','/blu-ray-recorder','/models','/contact','/estimate-prep'];
 const engines=[['chromium',chromium],['webkit',webkit]];
 const report={mode,environment:preview?'preview':'production',pages:[],functions:[],resources:[],errors:[]};
@@ -15,7 +15,7 @@ function publicLoc(u){try{const x=new URL(u);return x.origin===production&&!x.us
 function norm(u){try{const x=new URL(u);return x.origin+x.pathname.replace(/\/$/,'')}catch{return ''}}
 async function get(url,method='GET'){if(!safe(url))throw Error('Invalid target');return fetch(url,{method,redirect:'manual',signal:AbortSignal.timeout(10000)})}
 function collect(u){if(safe(u)){const x=new URL(u);x.search='';x.hash='';assets.add(x.href)}}
-async function ctx(b,width){const c=await b.newContext({viewport:{width,height:844},deviceScaleFactor:2,isMobile:true,hasTouch:true,locale:'ja-JP',timezoneId:'Asia/Tokyo',serviceWorkers:'block'});await c.route('**/*',r=>safe(r.request().url())&&['GET','HEAD'].includes(r.request().method())?r.continue():r.abort());return c}
+async function ctx(b,width){const c=await b.newContext({viewport:{width,height:844},deviceScaleFactor:2,isMobile:width<600,hasTouch:width<600,locale:'ja-JP',timezoneId:'Asia/Tokyo',serviceWorkers:'block'});await c.route('**/*',r=>safe(r.request().url())&&['GET','HEAD'].includes(r.request().method())?r.continue():r.abort());return c}
 async function pageAudit(p,path,engine,width){
  const row={path,engine,width,issues:[]};let js=0,res=0;
  const err=()=>js++;const response=r=>{if(safe(r.url())&&r.status()>=400)res++};
@@ -30,6 +30,15 @@ async function pageAudit(p,path,engine,width){
  });
  row.overflow=d.overflow;row.missingAlt=d.missingAlt;
  for(const [flag,bad] of Object.entries({http:row.http!==200,overflow:d.overflow>1,canonical:!d.canonical||norm(d.canonical)!==norm(production+path),noindex:/\bnoindex\b/i.test(d.robots)||(!preview&&/\bnoindex\b/i.test(r?.headers()['x-robots-tag']||'')),previewIndexable:preview&&!/\bnoindex\b/i.test(r?.headers()['x-robots-tag']||''),title:!d.title,h1:!d.h1,jsonld:d.json,images:d.broken,javascript:js,resource:res,alt:d.missingAlt}))if(bad)row.issues.push(flag);
+ if(mode==='gate'&&path==='/'&&width<600){
+  const menu=p.locator('details.ref-mobile-menu').first(),summary=menu.locator('summary');
+  const closed=await p.evaluate(()=>['.ref-brand','.ref-header-actions','.ref-mobile-menu>summary'].map(s=>{const e=document.querySelector(s);if(!e)return null;const r=e.getBoundingClientRect();return {within:r.left>=-1&&r.right<=innerWidth+1,width:r.width,height:r.height}}));
+  await summary.click({timeout:5000});
+  const open=await menu.evaluate(e=>{const n=e.querySelector('nav');if(!n)return null;const r=n.getBoundingClientRect();return {open:e.open,within:r.left>=-1&&r.right<=innerWidth+1,links:n.querySelectorAll('a[href]').length,overflow:Math.max(0,document.documentElement.scrollWidth-innerWidth)}});
+  await summary.click({timeout:5000});const reclosed=!(await menu.evaluate(e=>e.open));
+  row.menu={closed,open,reclosed};
+  if(!closed.every(x=>x&&x.within)||closed[2].width<47||closed[2].height<47||!open||!open.open||!open.within||open.links!==9||open.overflow>1||!reclosed)row.issues.push('menu-layout-or-interaction');
+ }
  if(engine==='chromium'&&width===390)d.links.forEach(collect);
  }catch{row.issues.push('navigation-error')}finally{p.off('pageerror',err);p.off('response',response)}
  report.pages.push(row);
@@ -55,8 +64,8 @@ async function functions(name,type){
  const s=await get(base+'/sitemap.xml');if(!s.ok)throw Error('sitemap HTTP');const xml=await s.text();const locs=[...xml.matchAll(/<loc>\s*([^<]+)\s*<\/loc>/g)].map(m=>m[1].trim());if(!locs.length||locs.length>500||!locs.every(publicLoc))throw Error('sitemap scope');const paths=[...new Set(locs.map(u=>new URL(u).pathname))];report.sitemapCount=paths.length;
  const robots=await get(base+'/robots.txt');const txt=await robots.text();report.robotsOk=robots.ok&&/^Sitemap:\s*https:\/\/kitakyushu-kaden\.jp\/sitemap\.xml\s*$/im.test(txt)&&!/^\s*Disallow:\s*\/\s*$/im.test(txt);
  report.notFound=(await get(base+'/qa-nonexistent-check-20261205')).status;
- const selected=mode==='full'?paths:['/','/aircon','/models','/contact'],edges=mode==='full'?core:['/'];report.expected=selected.length*2+edges.length*(mode==='full'?4:2);
- for(const [name,type] of engines){await audit(name,type,selected,390);await audit(name,type,edges,320);if(mode==='full')await audit(name,type,edges,430);await functions(name,type)}
+ const selected=mode==='full'?paths:mode==='gate'?core:['/','/aircon','/models','/contact'],edges=mode==='full'?core:['/'];report.expected=selected.length*2+edges.length*(mode==='full'?4:mode==='gate'?8:2);
+ for(const [name,type] of engines){await audit(name,type,selected,390);await audit(name,type,edges,320);if(mode==='full'||mode==='gate')await audit(name,type,edges,430);if(mode==='gate'){await audit(name,type,edges,340);await audit(name,type,edges,1280)}await functions(name,type)}
  if(mode==='full'){const visited=new Set(report.pages.filter(r=>r.http===200).map(r=>base+r.path));const target=[...assets].filter(u=>!visited.has(u));report.resourceExpected=target.length;if(target.length>1200)throw Error('resource limit');let i=0;await Promise.all(Array.from({length:4},async()=>{while(i<target.length){if(Date.now()>deadline)throw Error('resource deadline');const url=target[i++];let status;try{status=(await get(url,'HEAD')).status;if(status===405)status=(await get(url)).status}catch{}report.resources.push({pass:status>=200&&status<400})}}))}
  }catch(e){report.errors.push(String(e.message).replace(/https?:\/\/\S+/g,'[url]').slice(0,120))}
  const flags=report.pages.filter(r=>r.issues.length),failed=report.functions.filter(r=>!r.pass);
