@@ -1,0 +1,40 @@
+name: Public model search browser-only retry
+on:
+  push:
+    branches: [main]
+    paths: [qa/model-search-browser-request.json]
+permissions:
+  contents: read
+concurrency:
+  group: model-browser-only
+  cancel-in-progress: false
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    env:
+      QA_ENGINE: ${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          cp qa/model-search-browser-request.json qa/model-search-request.json
+          npm install --no-save --package-lock=false --ignore-scripts playwright@1.57.0 --no-audit --no-fund
+          npx playwright install --with-deps "${QA_ENGINE}"
+          node --check qa/model-search-browser.cjs
+          node qa/model-search-browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: model-browser-retry-${{ matrix.engine }}
+          path: model-evidence/browser.json
+          retention-days: 14
+          if-no-files-found: warn
