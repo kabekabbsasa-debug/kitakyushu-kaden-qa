@@ -1,6 +1,6 @@
 {
-  "mode": "smoke",
+  "mode": "gate",
   "origin": "https://82a2cb61.kitakyushu-kaden.pages.dev",
   "public_safe": true,
-  "request_id": "preview-known-published-content-20261205-01"
+  "request_id": "preview-gate-known-published-content-20261205-01"
 }
