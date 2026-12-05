@@ -1,0 +1,51 @@
+name: Public website read-only QA
+on:
+  push:
+    branches: [main]
+    paths: [qa/request.json]
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [smoke, full]
+        default: smoke
+permissions:
+  contents: read
+concurrency:
+  group: public-website-qa
+  cancel-in-progress: false
+jobs:
+  audit:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    env:
+      QA_INPUT: ${{ inputs.mode }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate read-only audit mode
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            mode=$(node -e 'const r=require("./qa/request.json");if(!["smoke","full"].includes(r.mode))process.exit(1);process.stdout.write(r.mode)')
+          else
+            mode="$QA_INPUT"
+          fi
+          case "$mode" in smoke|full) ;; *) exit 1;; esac
+          echo "QA_MODE=$mode" >> "$GITHUB_ENV"
+      - name: Install standard browser engines
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts playwright@1.57.0 --no-audit --no-fund
+          npx playwright install --with-deps chromium webkit
+      - name: Run public read-only checks
+        run: |
+          node --check qa/audit.cjs
+          node qa/audit.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qa-summary
+          path: evidence/summary.json
+          retention-days: 7
+          if-no-files-found: warn
