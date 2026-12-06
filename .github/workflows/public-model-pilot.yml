@@ -1,0 +1,77 @@
+name: Public model pilot browser and mobile speed QA
+on:
+  push:
+    branches: [main]
+    paths: [qa/model-pilot-request.json]
+permissions:
+  contents: read
+concurrency:
+  group: public-model-pilot
+  cancel-in-progress: false
+jobs:
+  browser:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    env:
+      ENGINE: ${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned browser
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.57.0
+          npx playwright install --with-deps "$ENGINE"
+      - name: Test all twenty model routes
+        run: node qa/model-pilot-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pilot-browser-${{ matrix.engine }}
+          path: pilot-evidence/
+          retention-days: 30
+          if-no-files-found: warn
+  speed:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: aircon, path: /model/aircon/fujitsu-general/as-x225s-w}
+          - {name: large-aircon, path: /model/aircon/sharp/ay-p56h2-w}
+          - {name: fridge, path: /model/refrigerator/panasonic/nr-e41ex1}
+          - {name: fridge-photo, path: /model/refrigerator/aqua/aqr-s36r}
+          - {name: washer, path: /model/washing-machine/sharp/es-ge7k}
+          - {name: drum, path: /model/drum-washing-machine/panasonic/na-lx129dl}
+          - {name: television, path: /model/television/sony/xrj-65x90k}
+          - {name: recorder, path: /model/blu-ray-recorder/sharp/2b-c10gw1}
+    env:
+      QA_PATH: ${{ matrix.path }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned measurement tools
+        run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund lighthouse@12.8.2 chrome-launcher@1.2.0
+      - name: Measure three cold mobile visits
+        run: node qa/model-pilot-speed.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pilot-speed-${{ matrix.name }}
+          path: pilot-evidence/
+          retention-days: 30
+          if-no-files-found: warn
