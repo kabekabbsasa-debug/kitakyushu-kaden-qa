@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import {chromium,webkit} from 'playwright';
-const r=JSON.parse(fs.readFileSync('qa/first-release-request.json','utf8'));
-assert.equal(r.public_safe,true);assert.match(r.origin,/^https:\/\/[a-f0-9]{8,32}\.kitakyushu-kaden\.pages\.dev$/);
+const production=process.env.KDC_QA_MODE==='production';
+const r=JSON.parse(fs.readFileSync(production?'qa/first-release-production-request.json':'qa/first-release-request.json','utf8'));
+assert.equal(r.public_safe,true);if(production)assert.equal(r.origin,'https://kitakyushu-kaden.jp');else assert.match(r.origin,/^https:\/\/[a-f0-9]{8,32}\.kitakyushu-kaden\.pages\.dev$/);
 const engine=process.env.QA_ENGINE;assert(['chromium','webkit'].includes(engine));
 const b=await ({chromium,webkit})[engine].launch();
 const dir='first-release-evidence';fs.mkdirSync(dir,{recursive:true});
@@ -19,7 +20,7 @@ try{
    p.on('pageerror',err);p.on('response',resp);
    try{
     const response=await p.goto(r.origin+path,{waitUntil:'load',timeout:45000});
-    assert.equal(response.status(),200);assert.match(response.headers()['x-robots-tag']||'',/noindex/i);
+    assert.equal(response.status(),200);if(production)assert.doesNotMatch(response.headers()['x-robots-tag']||'',/noindex/i);else assert.match(response.headers()['x-robots-tag']||'',/noindex/i);
     assert(await p.title());assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'overflow');
     if(path==='/'&&width<600){const m=p.locator('details.ref-mobile-menu').first();await m.locator('summary').click();assert(await m.evaluate(e=>e.open));await m.locator('summary').click();assert(!(await m.evaluate(e=>e.open)));}
     if(['/television','/blu-ray-recorder'].includes(path)){

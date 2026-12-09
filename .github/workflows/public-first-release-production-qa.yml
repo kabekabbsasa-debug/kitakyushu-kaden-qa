@@ -1,0 +1,58 @@
+name: First release post-production QA (HTTP and browser)
+on:
+  push:
+    branches: [main]
+    paths: [qa/first-release-production-request.json]
+permissions:
+  contents: read
+env:
+  KDC_QA_MODE: production
+concurrency:
+  group: first-release-production-qa
+  cancel-in-progress: false
+jobs:
+  http:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund cheerio@1.1.2
+      - run: node --check qa/first-release-http.mjs && node qa/first-release-http.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: first-production-http-weight-census
+          path: first-release-evidence/http.json
+          retention-days: 14
+          if-no-files-found: warn
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    env:
+      QA_ENGINE: ${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.57.0
+      - run: npx playwright install --with-deps "$QA_ENGINE"
+      - run: node --check qa/first-release-browser.mjs && node qa/first-release-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: first-production-browser-${{ matrix.engine }}
+          path: first-release-evidence/
+          retention-days: 14
+          if-no-files-found: warn

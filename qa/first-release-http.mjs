@@ -1,10 +1,11 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import * as cheerio from 'cheerio';
-const r=JSON.parse(fs.readFileSync('qa/first-release-request.json','utf8'));
+const production=process.env.KDC_QA_MODE==='production';
+const r=JSON.parse(fs.readFileSync(production?'qa/first-release-production-request.json':'qa/first-release-request.json','utf8'));
 assert.deepEqual(Object.keys(r).sort(),['expected_models','origin','public_safe','request_id'].sort());
 assert.equal(r.public_safe,true);
-assert.match(r.origin,/^https:\/\/[a-f0-9]{8,32}\.kitakyushu-kaden\.pages\.dev$/);
+if(production)assert.equal(r.origin,'https://kitakyushu-kaden.jp');else assert.match(r.origin,/^https:\/\/[a-f0-9]{8,32}\.kitakyushu-kaden\.pages\.dev$/);
 assert.equal(r.expected_models,2501);
 const origin=r.origin, canonicalOrigin='https://kitakyushu-kaden.jp';
 const dir='first-release-evidence';fs.mkdirSync(dir,{recursive:true});
@@ -23,10 +24,11 @@ function local(h,from){
  return {path:u.pathname.replace(/\.html$/,'').replace(/\/index$/,'/')||'/',raw:u.pathname,fragment:decodeURIComponent(u.hash.slice(1))};
  }catch{return null}
 }
+if(production){for(const p of ['/model-pilot-test','/model-pilot-test.html']){const x=await fetchExact(p);check(x.status===404,'removed test route still served '+p)}}
 const ns=await fetchExact('/sitemap.xml');check(ns.status===200,'sitemap HTTP');
 const xml=cheerio.load(await ns.text(),{xmlMode:true});
 const urls=xml('url > loc').map((_,x)=>xml(x).text().trim()).get();
-check(urls.length>2501&&urls.length<4000,'sitemap size');
+check(production?urls.length===2671:urls.length>2501&&urls.length<4000,'sitemap size');
 check(new Set(urls).size===urls.length,'duplicate sitemap');
 const paths=urls.map(u=>{check(u.startsWith(canonicalOrigin+'/'),'foreign sitemap URL');return new URL(u).pathname});
 const modelPaths=paths.filter(p=>p.startsWith('/model/'));
@@ -53,7 +55,7 @@ function weightInfo($,p){
 await pool(paths,async(p,index)=>{
  const row={path:p,checks:{},errors:[]};try{
   const res=await fetchExact(p);row.checks.http=res.status===200;
-  row.checks.previewNoindex=/noindex/i.test(res.headers.get('x-robots-tag')||'');
+  row.checks.expectedRobotsHeader=production?!/noindex/i.test(res.headers.get('x-robots-tag')||''):/noindex/i.test(res.headers.get('x-robots-tag')||'');
   if(!row.checks.http)throw Error('HTTP '+res.status);
   const body=await res.text(),$=cheerio.load(body);
   row.checks.canonical=$('link[rel="canonical"]').length===1&&$('link[rel="canonical"]').attr('href')===canonicalOrigin+p;
@@ -98,7 +100,7 @@ for(const x of results.filter(x=>x.weight)){
  a[x.weight.status]++;
 }
 const failed=results.filter(x=>!x.pass),badAssets=assets.filter(x=>!x.pass);
-const summary={sitemap:paths.length,models:modelPaths.length,pagesChecked:results.length,pageFailures:failed.length,assetsChecked:assets.length,assetFailures:badAssets.length,unresolvedAnchors:problems.length,weightCoverage:weights,weightPagesNotMeasured:modelPaths.length-results.filter(x=>x.weight).length,scope:'published preview only; static missing anchors need review; optional weights not release failures'};
+const summary={sitemap:paths.length,models:modelPaths.length,pagesChecked:results.length,pageFailures:failed.length,assetsChecked:assets.length,assetFailures:badAssets.length,unresolvedAnchors:problems.length,weightCoverage:weights,weightPagesNotMeasured:modelPaths.length-results.filter(x=>x.weight).length,scope:production?'production HTTP verification; optional weights not release failures':'published preview only; static missing anchors need review; optional weights not release failures'};
 fs.writeFileSync(dir+'/http.json',JSON.stringify({summary,failed,assetFailures:badAssets,unresolvedAnchors:problems,weightMissing:results.filter(x=>x.weight&&x.weight.status!=='complete').map(x=>({path:x.path,status:x.weight.status}))},null,2));
 console.log('HTTP_SUMMARY '+JSON.stringify(summary));
 if(failed.length||badAssets.length||problems.length)process.exitCode=1;
