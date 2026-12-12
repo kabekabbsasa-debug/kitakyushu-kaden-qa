@@ -96,7 +96,15 @@ def analyze(body,model):
         for page in doc:
             text=norm(page.get_text())
             all_models.update(m.upper().replace("－","-") for m in MODEL.findall(text))
-        i=PAGES[model]-1
+        eligible=[]
+        for idx, candidate in enumerate(doc):
+            raw=norm(candidate.get_text())
+            flat=re.sub(r"\s+","",raw)
+            score=sum(bool(re.search(p,flat)) for p in ["質量","外形寸法","通年エネルギー消費効率","標準消費電力","室内ユニット","室外ユニット"])
+            if score>=4 and "質量" in flat and "外形寸法" in flat:
+                eligible.append((score,idx))
+        if not eligible: raise ValueError("specification page not found")
+        i=max(eligible)[1]
         page=doc[i]
         tables=[]
         try:
