@@ -121,9 +121,9 @@ def analyze(body,model):
             flat=re.sub(r"\s+","",raw)
             score=sum(bool(re.search(p,flat)) for p in ["質量","外形寸法","通年エネルギー消費効率","標準消費電力","室内ユニット","室外ユニット"])
             if score>=4 and "質量" in flat and "外形寸法" in flat:
-                eligible.append((score,idx))
+                eligible.append((int(model in flat.replace('‒','-').replace('−','-')),score,idx))
         if not eligible: raise ValueError("specification page not found")
-        i=max(eligible)[1]
+        i=max(eligible)[2]
         page=doc[i]
         tables=[]
         try:
