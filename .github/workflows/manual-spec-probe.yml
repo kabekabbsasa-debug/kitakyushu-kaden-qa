@@ -12,7 +12,11 @@ concurrency:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,12 +28,14 @@ jobs:
         run: |
           python -m pip install --disable-pip-version-check requests beautifulsoup4 pymupdf playwright
           python -m playwright install chromium
-      - name: Extract exact Edion manual specification tables
-        run: python qa/manual-spec/probe.py
+      - name: Extract public manual specification tables
+        run: |
+          python -c 'import json; p="qa/manual-spec/targets.json"; d=json.load(open(p)); json.dump(d[int("${{ matrix.shard }}")::4],open(p,"w"))'
+          python qa/manual-spec/probe.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: edion-manual-table-facts
+          name: jh-manual-facts-${{ matrix.shard }}
           path: manual-probe-results.json
-          retention-days: 1
+          retention-days: 3
           if-no-files-found: ignore
