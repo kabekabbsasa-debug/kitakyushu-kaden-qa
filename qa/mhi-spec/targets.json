@@ -1,0 +1,345 @@
+[
+  {
+    "year": 2026,
+    "series": "S",
+    "file": "RLJ012A030.pdf",
+    "url": "https://www.mhi-mth.co.jp/manual/index.php?action=pdfDownload&file=RLJ012A030.pdf",
+    "models": [
+      "SRK2226S",
+      "SRK2526S",
+      "SRK2826S",
+      "SRK3626S",
+      "SRK4026S2",
+      "SRK5626S2",
+      "SRK6326S2",
+      "SRK7126S2",
+      "SRK8026S2"
+    ]
+  },
+  {
+    "year": 2026,
+    "series": "SK",
+    "file": "RLJ012A035.pdf",
+    "url": "https://www.mhi-mth.co.jp/manual/index.php?action=pdfDownload&file=RLJ012A035.pdf",
+    "models": [
+      "SRK2526SK2",
+      "SRK2826SK2",
+      "SRK4026SK2",
+      "SRK5626SK2"
+    ]
+  },
+  {
+    "year": 2026,
+    "series": "R",
+    "file": "RLG012A526.pdf",
+    "url": "https://www.mhi-mth.co.jp/manual/index.php?action=pdfDownload&file=RLG012A526.pdf",
+    "models": [
+      "SRK2226R",
+      "SRK2526R",
+      "SRK2826R",
+      "SRK3626R",
+      "SRK4026R2",
+      "SRK5626R2"
+    ]
+  },
+  {
+    "year": 2026,
+    "series": "T",
+    "file": "RLG012A029.pdf",
+    "url": "https://www.mhi-mth.co.jp/manual/index.php?action=pdfDownload&file=RLG012A029.pdf",
+    "models": [
+      "SRK2226T",
+      "SRK2526T",
+      "SRK2826T",
+      "SRK2826T2",
+      "SRK3626T",
+      "SRK4026T2",
+      "SRK5626T2"
+    ]
+  },
+  {
+    "year": 2026,
+    "series": "TWF",
+    "file": "RLG012A028.pdf",
+    "url": "https://www.mhi-mth.co.jp/manual/index.php?action=pdfDownload&file=RLG012A028.pdf",
+    "models": [
+      "SRK2226TWF",
+      "SRK2526TWF",
+      "SRK2826TWF",
+      "SRK4026TWF2",
+      "SRK5626TWF2"
+    ]
+  },
+  {
+    "year": 2025,
+    "series": "S",
+    "file": "RLJ012A020.pdf",
+    "url": "https://www.mhi-mth.co.jp/manual/index.php?action=pdfDownload&file=RLJ012A020.pdf",
+    "models": [
+      "SRK2225S",
+      "SRK2525S",
+      "SRK2825S",
+      "SRK3625S",
+      "SRK4025S2",
+      "SRK5625S2",
+      "SRK6325S2",
+      "SRK7125S2",
+      "SRK8025S2"
+    ]
+  },
+  {
+    "year": 2025,
+    "series": "S",
+    "file": "RLJ012A020A.pdf",
+    "url": "https://www.mhi-mth.co.jp/manual/index.php?action=pdfDownload&file=RLJ012A020A.pdf",
+    "models": [
+      "SRK2825SE5",
+      "SRK4025S2E5",
+      "SRK6325S2E5",
+      "SRK8025S2E5"
+    ]
+  },
+  {
+    "year": 2025,
+    "series": "SK",
+    "file": "RLJ012A025.pdf",
+    "url": "https://www.mhi-mth.co.jp/manual/index.php?action=pdfDownload&file=RLJ012A025.pdf",
+    "models": [
+      "SRK2525SK2",
+      "SRK2825SK2",
+      "SRK4025SK2",
+      "SRK5625SK2"
+    ]
+  },
+  {
+    "year": 2025,
+    "series": "R",
+    "file": "RLG012A525.pdf",
+    "url": "https://www.mhi-mth.co.jp/manual/index.php?action=pdfDownload&file=RLG012A525.pdf",
+    "models": [
+      "SRK2225R",
+      "SRK2525R",
+      "SRK2825R",
+      "SRK3625R",
+      "SRK4025R2",
+      "SRK5625R2"
+    ]
+  },
+  {
+    "year": 2025,
+    "series": "T",
+    "file": "RLG012A027.pdf",
+    "url": "https://www.mhi-mth.co.jp/manual/index.php?action=pdfDownload&file=RLG012A027.pdf",
+    "models": [
+      "SRK2225T",
+      "SRK2525T",
+      "SRK2825T",
+      "SRK2825T2",
+      "SRK3625T",
+      "SRK4025T2",
+      "SRK5625T2"
+    ]
+  },
+  {
+    "year": 2025,
+    "series": "T",
+    "file": "RLG012A027A.pdf",
+    "url": "https://www.mhi-mth.co.jp/manual/index.php?action=pdfDownload&file=RLG012A027A.pdf",
+    "models": [
+      "SRK2225TE5",
+      "SRK2525TE5",
+      "SRK2825TE5",
+      "SRK4025T2E5"
+    ]
+  },
+  {
+    "year": 2025,
+    "series": "TWF",
+    "file": "RLG012A026.pdf",
+    "url": "https://www.mhi-mth.co.jp/manual/index.php?action=pdfDownload&file=RLG012A026.pdf",
+    "models": [
+      "SRK2225TWF",
+      "SRK2525TWF",
+      "SRK2825TWF",
+      "SRK4025TWF2",
+      "SRK5625TWF2"
+    ]
+  },
+  {
+    "year": 2024,
+    "series": "S",
+    "file": "aircon_instruction_24S.pdf",
+    "url": "https://www.mhi-mth.co.jp/manual/index.php?action=pdfDownload&file=aircon_instruction_24S.pdf",
+    "models": [
+      "SRK2224S",
+      "SRK2524S",
+      "SRK2824S",
+      "SRK3624S",
+      "SRK4024S2",
+      "SRK5624S2",
+      "SRK6324S2",
+      "SRK7124S2",
+      "SRK8024S2"
+    ]
+  },
+  {
+    "year": 2024,
+    "series": "S",
+    "file": "aircon_instruction_24SE.pdf",
+    "url": "https://www.mhi-mth.co.jp/manual/index.php?action=pdfDownload&file=aircon_instruction_24SE.pdf",
+    "models": [
+      "SRK2824SE4",
+      "SRK4024S2E4",
+      "SRK6324S2E4",
+      "SRK8024S2E4"
+    ]
+  },
+  {
+    "year": 2024,
+    "series": "SK",
+    "file": "aircon_instruction_24SK.pdf",
+    "url": "https://www.mhi-mth.co.jp/manual/index.php?action=pdfDownload&file=aircon_instruction_24SK.pdf",
+    "models": [
+      "SRK2524SK2",
+      "SRK2824SK2",
+      "SRK4024SK2",
+      "SRK5624SK2"
+    ]
+  },
+  {
+    "year": 2024,
+    "series": "R",
+    "file": "aircon_instruction_24R.pdf",
+    "url": "https://www.mhi-mth.co.jp/manual/index.php?action=pdfDownload&file=aircon_instruction_24R.pdf",
+    "models": [
+      "SRK2224R",
+      "SRK2524R",
+      "SRK2824R",
+      "SRK3624R",
+      "SRK4024R2",
+      "SRK5624R2"
+    ]
+  },
+  {
+    "year": 2024,
+    "series": "T",
+    "file": "aircon_instruction_24T.pdf",
+    "url": "https://www.mhi-mth.co.jp/manual/index.php?action=pdfDownload&file=aircon_instruction_24T.pdf",
+    "models": [
+      "SRK2224T",
+      "SRK2524T",
+      "SRK2824T",
+      "SRK2824T2",
+      "SRK3624T",
+      "SRK4024T2",
+      "SRK5624T2"
+    ]
+  },
+  {
+    "year": 2024,
+    "series": "T",
+    "file": "aircon_instruction_24TE.pdf",
+    "url": "https://www.mhi-mth.co.jp/manual/index.php?action=pdfDownload&file=aircon_instruction_24TE.pdf",
+    "models": [
+      "SRK2224TE4",
+      "SRK2524TE4",
+      "SRK2824TE4",
+      "SRK4024T2E4"
+    ]
+  },
+  {
+    "year": 2024,
+    "series": "TWF",
+    "file": "aircon_instruction_24TWF.pdf",
+    "url": "https://www.mhi-mth.co.jp/manual/index.php?action=pdfDownload&file=aircon_instruction_24TWF.pdf",
+    "models": [
+      "SRK2224TWF",
+      "SRK2524TWF",
+      "SRK2824TWF",
+      "SRK4024TWF2",
+      "SRK5624TWF2"
+    ]
+  },
+  {
+    "year": 2023,
+    "series": "S",
+    "file": "aircon_instruction_23S.pdf",
+    "url": "https://www.mhi-mth.co.jp/manual/index.php?action=pdfDownload&file=aircon_instruction_23S.pdf",
+    "models": [
+      "SRK2223S",
+      "SRK2523S",
+      "SRK2823S",
+      "SRK3623S",
+      "SRK4023S2",
+      "SRK5623S2",
+      "SRK6323S2",
+      "SRK7123S2",
+      "SRK8023S2"
+    ]
+  },
+  {
+    "year": 2023,
+    "series": "S",
+    "file": "aircon_instruction_23SE.pdf",
+    "url": "https://www.mhi-mth.co.jp/manual/index.php?action=pdfDownload&file=aircon_instruction_23SE.pdf",
+    "models": [
+      "SRK2823SE3",
+      "SRK4023S2E3",
+      "SRK6323S2E3",
+      "SRK8023S2E3"
+    ]
+  },
+  {
+    "year": 2023,
+    "series": "SK",
+    "file": "aircon_instruction_23SK.pdf",
+    "url": "https://www.mhi-mth.co.jp/manual/index.php?action=pdfDownload&file=aircon_instruction_23SK.pdf",
+    "models": [
+      "SRK2523SK2",
+      "SRK2823SK2",
+      "SRK4023SK2",
+      "SRK5623SK2"
+    ]
+  },
+  {
+    "year": 2023,
+    "series": "R",
+    "file": "aircon_instruction_23R.pdf",
+    "url": "https://www.mhi-mth.co.jp/manual/index.php?action=pdfDownload&file=aircon_instruction_23R.pdf",
+    "models": [
+      "SRK2223R",
+      "SRK2523R",
+      "SRK2823R",
+      "SRK3623R",
+      "SRK4023R2",
+      "SRK5623R2"
+    ]
+  },
+  {
+    "year": 2023,
+    "series": "T",
+    "file": "aircon_instruction_23T.pdf",
+    "url": "https://www.mhi-mth.co.jp/manual/index.php?action=pdfDownload&file=aircon_instruction_23T.pdf",
+    "models": [
+      "SRK2223T",
+      "SRK2523T",
+      "SRK2823T",
+      "SRK2823T2",
+      "SRK3623T",
+      "SRK4023T2",
+      "SRK5623T2"
+    ]
+  },
+  {
+    "year": 2023,
+    "series": "T",
+    "file": "aircon_instruction_23TE.pdf",
+    "url": "https://www.mhi-mth.co.jp/manual/index.php?action=pdfDownload&file=aircon_instruction_23TE.pdf",
+    "models": [
+      "SRK2223TE3",
+      "SRK2523TE3",
+      "SRK2823TE3",
+      "SRK4023T2E3"
+    ]
+  }
+]
