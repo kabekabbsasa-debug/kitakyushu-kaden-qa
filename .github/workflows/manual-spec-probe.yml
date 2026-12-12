@@ -24,12 +24,12 @@ jobs:
         run: |
           python -m pip install --disable-pip-version-check requests beautifulsoup4 pymupdf playwright
           python -m playwright install chromium
-      - name: Probe representative models
+      - name: Extract seven shared manual specification tables
         run: python qa/manual-spec/probe.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: manual-spec-probe-facts
+          name: manual-spec-table-facts
           path: manual-probe-results.json
           retention-days: 1
           if-no-files-found: ignore

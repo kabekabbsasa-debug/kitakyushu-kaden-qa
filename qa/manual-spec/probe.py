@@ -75,39 +75,48 @@ def browser_probe(browser,url):
         return None,None
     finally: context.close()
 MODEL=re.compile(r"RAS[-－][A-Z0-9]+(?:[-－][A-Z0-9]+)?",re.I)
+import unicodedata
 NUM=re.compile(r"(?<![A-Za-z0-9])\d+(?:[.,]\d+)?")
-TAGS={"mass":re.compile("質量|重量"),"dimensions":re.compile("外形寸法|寸法|高さ|幅|奥行"),"voltage":re.compile("電源|電圧"),"cooling":re.compile("冷房能力|冷房消費電力"),"heating":re.compile("暖房能力|暖房消費電力"),"efficiency":re.compile("APF|通年エネルギー消費効率"),"annual":re.compile("期間消費電力量")}
+PAGES={"RAS-U221DRS":46,"RAS-U221DRKS":46,"RAS-U221DZKS":30,"RAS-U251DXKS":30,"RAS-U221XSY":24,"RAS-U221XKS":24,"RAS-U221XEX":24}
+# Keep only factual specification labels, model identifiers, numbers, units, and their coordinates.
+LABELS=re.compile(r"室内(?:ユニット|機)|室外(?:ユニット|機)|形\s*名|型\s*番|質\s*量|重\s*量|外形寸法|寸\s*法|高さ|幅|奥行(?:き)?|電\s*源|電\s*圧|単\s*相|冷\s*房|暖\s*房|能\s*力|消費電力|運転電流|電\s*流|通年エネルギー消費効率|APF|期間消費電力量|騒音|畳|定\s*格|最\s*大|最\s*小|周波数|運転音|力率|冷媒|適用床面積|鉄筋|木造|面積|kg|mm|kW|kWh|Hz|dB|[VWAm²㎡]",re.I)
+def norm(s):
+    return unicodedata.normalize("NFKC",s or "").replace("\u3000"," ")
+def fact_fragment(s):
+    s=norm(s)
+    flat=re.sub(r"\s+","",s)
+    if len(flat)<=45 and (MODEL.search(flat) or NUM.search(s) or LABELS.search(s) or flat in ("質","量","電","源","形","名","室","内","外","高","奥","行","冷","暖","房","能","力","寸","法","幅","×","-","~","〜","・","(",")")):
+        # Only factual rows/labels from the known spec page; no general manual prose.
+        return s.strip()
+    vals=MODEL.findall(flat)+[m.group(0) for m in LABELS.finditer(s)]+NUM.findall(s)
+    return " ".join(vals)
 def analyze(body,model):
-    # Output only model codes, table coordinates, field types and numeric values.
     with fitz.open(stream=body,filetype="pdf") as doc:
-        all_models=set(); candidates=[]
-        for i,page in enumerate(doc):
-            text=page.get_text()
-            found=set(m.upper().replace("－","-") for m in MODEL.findall(text))
-            all_models.update(found)
-            if not (TAGS["mass"].search(text) or TAGS["dimensions"].search(text)): continue
-            facts=[]
-            for line in text.splitlines():
-                fields=[k for k,p in TAGS.items() if p.search(line)]
-                nums=NUM.findall(line)
-                if fields and nums: facts.append({"fields":fields,"numbers":nums[:24]})
-            tables=[]
-            try:
-                for t in page.find_tables().tables:
-                    data=t.extract()
-                    rows=[]
-                    for row in data:
-                        cells=[str(c or "") for c in row]
-                        joined=" ".join(cells)
-                        f=[k for k,p in TAGS.items() if p.search(joined)]
-                        ids=MODEL.findall(joined)
-                        if f or ids:
-                            rows.append({"fields":f,"models":ids,"numbers_by_cell":[NUM.findall(c) for c in cells]})
-                    if rows: tables.append(rows[:35])
-            except Exception: pass
-            if facts or tables:
-                candidates.append({"page":i+1,"model_codes":sorted(found),"facts":facts[:24],"tables":tables[:3]})
-        return {"pdf_pages":len(doc),"sha256":hashlib.sha256(body).hexdigest(),"model_codes":sorted(all_models),"exact_model_present":model in all_models or any(m.startswith(model+"-") for m in all_models),"specification_candidates":candidates[:8]}
+        all_models=set()
+        for page in doc:
+            text=norm(page.get_text())
+            all_models.update(m.upper().replace("－","-") for m in MODEL.findall(text))
+        i=PAGES[model]-1
+        page=doc[i]
+        tables=[]
+        try:
+            for t in page.find_tables().tables:
+                rows=[]
+                for row in t.extract():
+                    rows.append([fact_fragment(c or "") for c in row])
+                tables.append({"bbox":[round(x,2) for x in t.bbox],"rows":rows})
+        except Exception as e:
+            tables.append({"error":type(e).__name__})
+        lines=[]
+        for block in page.get_text("dict")["blocks"]:
+            if block.get("type")!=0: continue
+            for line in block.get("lines",[]):
+                for span in line.get("spans",[]):
+                    val=fact_fragment(span.get("text",""))
+                    if val:
+                        lines.append({"x":round(span["bbox"][0],2),"y":round(span["bbox"][1],2),"x1":round(span["bbox"][2],2),"y1":round(span["bbox"][3],2),"v":val})
+        lines.sort(key=lambda r:(r["y"],r["x"]))
+        return {"pdf_pages":len(doc),"sha256":hashlib.sha256(body).hexdigest(),"model_codes":sorted(all_models),"exact_model_present":model in all_models or any(m.startswith(model+"-") for m in all_models),"specification_candidates":[{"page":i+1,"width":page.rect.width,"height":page.rect.height,"tables":tables,"positioned_facts":lines}]}
 results=[]
 def save():
     OUT.write_text(json.dumps(results,ensure_ascii=False,indent=2))
