@@ -1,7 +1,7 @@
 """Read public manufacturer manuals. Never upload PDFs or copy raw manual text."""
 import json, re, time, hashlib
 from pathlib import Path
-from urllib.parse import urljoin, urlparse
+from urllib.parse import urljoin, urlparse, urlencode
 import requests, fitz
 from bs4 import BeautifulSoup
 from playwright.sync_api import sync_playwright
@@ -24,6 +24,25 @@ def pdf_links(html,url):
         if safe(href) and ("manual.pdf" in href or urlparse(href).path.lower().endswith(".pdf")):
             links.append(href)
     return list(dict.fromkeys(links))
+def find_landing(model):
+    # Use the manufacturer's public model-search endpoint and require an exact row.
+    url="https://www.toshiba-living.jp/search_name_list.php?"+urlencode({"C":2,"I":0,"S":1,"m[0]":2,"q[0]":model})
+    with requests.Session() as s:
+        s.headers["User-Agent"]=UA
+        r=get(s,url)
+        soup=BeautifulSoup(r.text,"html.parser")
+        for tr in soup.select("tr"):
+            cells=[c.get_text(" ",strip=True) for c in tr.select("td")]
+            if model not in cells: continue
+            for a in tr.select("a[href]"):
+                href=urljoin(r.url,a["href"])
+                if safe(href) and "rev.php?" in href: return href
+        # Alternate markup: exact model text, limited ancestor lookup.
+        for node in soup.find_all(string=lambda t:t and t.strip()==model):
+            for parent in list(node.parents)[:4]:
+                links=[urljoin(r.url,a["href"]) for a in parent.select("a[href]") if "rev.php?" in a["href"]]
+                if len(set(links))==1 and safe(links[0]): return links[0]
+    return None
 def http_probe(url):
     with requests.Session() as s:
         s.headers["User-Agent"]=UA
@@ -134,10 +153,13 @@ with sync_playwright() as p:
         for target in TARGETS:
             result={**target,"status":"failed"}
             try:
-                link,body=http_probe(target["url"])
+                url=target.get("url") or find_landing(target["model"])
+                if not url: raise ValueError("Exact model search link not found")
+                result["resolved_url"]=url
+                link,body=http_probe(url)
                 method="http"
                 if body is None:
-                    link,body=browser_probe(browser,target["url"]);method="browser"
+                    link,body=browser_probe(browser,url);method="browser"
                 if body is None: result["error"]="No PDF response obtained via ordinary download flow."
                 else:
                     result.update(analyze(body,target["model"]))

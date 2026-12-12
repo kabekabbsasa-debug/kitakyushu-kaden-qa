@@ -1,114 +1,127 @@
 [
   {
-    "model": "RAS-J221PEX",
-    "url": "https://www.toshiba-living.jp/rev.php?no=99685&sid=1"
+    "model": "RAS-U221XT",
+    "url": null,
+    "candidates": [
+      "RAS-U221XT",
+      "RAS-U251XT",
+      "RAS-U281XT",
+      "RAS-U401XT"
+    ]
   },
   {
-    "model": "RAS-J221PSY",
-    "url": "https://www.toshiba-living.jp/rev.php?no=99691&sid=1"
+    "model": "RAS-V221TE",
+    "url": null,
+    "candidates": [
+      "RAS-V221TE"
+    ]
   },
   {
-    "model": "RAS-J221PKS",
-    "url": "https://www.toshiba-living.jp/rev.php?no=99700&sid=1"
+    "model": "RAS-2216TC",
+    "url": "https://www.toshiba-living.jp/rev.php?no=102121&sid=1",
+    "candidates": [
+      "RAS-2216TC"
+    ]
   },
   {
-    "model": "RAS-J221E1DT",
-    "url": "https://www.toshiba-living.jp/rev.php?no=99713&sid=1"
+    "model": "RAS-2215TC",
+    "url": "https://www.toshiba-living.jp/rev.php?no=101541&sid=1",
+    "candidates": [
+      "RAS-2215TC"
+    ]
   },
   {
-    "model": "RAS-J221DTKS",
-    "url": "https://www.toshiba-living.jp/rev.php?no=99717&sid=1"
+    "model": "RAS-U221DXKS",
+    "url": "https://www.toshiba-living.jp/rev.php?no=101449&sid=1",
+    "candidates": [
+      "RAS-U221DXKS"
+    ]
   },
   {
-    "model": "RAS-J221DTBK",
-    "url": "https://www.toshiba-living.jp/rev.php?no=99723&sid=1"
+    "model": "RAS-U221DXS",
+    "url": "https://www.toshiba-living.jp/rev.php?no=101431&sid=1",
+    "candidates": [
+      "RAS-U221DXS",
+      "RAS-U251DXS",
+      "RAS-U281DXS",
+      "RAS-U401DXS",
+      "RAS-U562DXS"
+    ]
   },
   {
-    "model": "RAS-J221RY",
-    "url": "https://www.toshiba-living.jp/rev.php?no=99730&sid=1"
+    "model": "RAS-2214TC",
+    "url": "https://www.toshiba-living.jp/rev.php?no=101009&sid=1",
+    "candidates": [
+      "RAS-2214TC"
+    ]
   },
   {
-    "model": "RAS-J221E1P",
-    "url": "https://www.toshiba-living.jp/rev.php?no=99740&sid=1"
+    "model": "RAS-N221TE",
+    "url": "https://www.toshiba-living.jp/rev.php?no=100973&sid=1",
+    "candidates": [
+      "RAS-N221TE",
+      "RAS-N401TE"
+    ]
   },
   {
-    "model": "RAS-J221E1R",
-    "url": "https://www.toshiba-living.jp/rev.php?no=99746&sid=1"
+    "model": "RAS-N221XSY",
+    "url": "https://www.toshiba-living.jp/rev.php?no=100931&sid=1",
+    "candidates": [
+      "RAS-N221XSY",
+      "RAS-N251XSY",
+      "RAS-N281XSY",
+      "RAS-N401XSY"
+    ]
   },
   {
-    "model": "RAS-J221RKS",
-    "url": "https://www.toshiba-living.jp/rev.php?no=99797&sid=1"
+    "model": "RAS-2213TC",
+    "url": "https://www.toshiba-living.jp/rev.php?no=100266&sid=1",
+    "candidates": [
+      "RAS-2213TC"
+    ]
   },
   {
-    "model": "RAS-J221RS",
-    "url": "https://www.toshiba-living.jp/rev.php?no=99807&sid=1"
+    "model": "RAS-N402DRBK",
+    "url": "https://www.toshiba-living.jp/rev.php?no=100740&sid=1",
+    "candidates": [
+      "RAS-N402DRBK",
+      "RAS-N562DRBK",
+      "RAS-N632DRBK"
+    ]
   },
   {
-    "model": "RAS-J221RT",
-    "url": "https://www.toshiba-living.jp/rev.php?no=99815&sid=1"
+    "model": "RAS-281TK",
+    "url": null,
+    "candidates": [
+      "RAS-281TK"
+    ]
   },
   {
-    "model": "RAS-J281PT",
-    "url": "https://www.toshiba-living.jp/rev.php?no=99773&sid=1"
+    "model": "RAS-5621T",
+    "url": "https://www.toshiba-living.jp/rev.php?no=99092&sid=1",
+    "candidates": [
+      "RAS-5621T"
+    ]
   },
   {
-    "model": "RAS-H221PSY",
-    "url": "https://www.toshiba-living.jp/rev.php?no=99135&sid=1"
+    "model": "RAS-H40X",
+    "url": null,
+    "candidates": [
+      "RAS-H40X"
+    ]
   },
   {
-    "model": "RAS-H221DTBK",
-    "url": "https://www.toshiba-living.jp/rev.php?no=99171&sid=1"
+    "model": "RAS-5660V",
+    "url": "https://www.toshiba-living.jp/rev.php?no=98515&sid=1",
+    "candidates": [
+      "RAS-5660V"
+    ]
   },
   {
-    "model": "RAS-H221DTKS",
-    "url": "https://www.toshiba-living.jp/rev.php?no=99184&sid=1"
-  },
-  {
-    "model": "RAS-H221E9DT",
-    "url": "https://www.toshiba-living.jp/rev.php?no=99194&sid=1"
-  },
-  {
-    "model": "RAS-H221E9R",
-    "url": "https://www.toshiba-living.jp/rev.php?no=99203&sid=1"
-  },
-  {
-    "model": "RAS-H221PKS",
-    "url": "https://www.toshiba-living.jp/rev.php?no=99220&sid=1"
-  },
-  {
-    "model": "RAS-H221PT",
-    "url": "https://www.toshiba-living.jp/rev.php?no=99228&sid=1"
-  },
-  {
-    "model": "RAS-H221RBK",
-    "url": "https://www.toshiba-living.jp/rev.php?no=99237&sid=1"
-  },
-  {
-    "model": "RAS-H221RKS",
-    "url": "https://www.toshiba-living.jp/rev.php?no=99246&sid=1"
-  },
-  {
-    "model": "RAS-H221RS",
-    "url": "https://www.toshiba-living.jp/rev.php?no=99254&sid=1"
-  },
-  {
-    "model": "RAS-H221RT",
-    "url": "https://www.toshiba-living.jp/rev.php?no=99263&sid=1"
-  },
-  {
-    "model": "RAS-H221TK",
-    "url": "https://www.toshiba-living.jp/rev.php?no=99271&sid=1"
-  },
-  {
-    "model": "RAS-H221E9P",
-    "url": "https://www.toshiba-living.jp/rev.php?no=99110&sid=1"
-  },
-  {
-    "model": "RAS-H22X",
-    "url": "https://www.toshiba-living.jp/rev.php?no=99097&sid=1"
-  },
-  {
-    "model": "RAS-221TC",
-    "url": "https://www.toshiba-living.jp/rev.php?no=99164&sid=1"
+    "model": "RAS-G566D",
+    "url": "https://www.toshiba-living.jp/rev.php?no=98516&sid=1",
+    "candidates": [
+      "RAS-G566D"
+    ]
   }
 ]
