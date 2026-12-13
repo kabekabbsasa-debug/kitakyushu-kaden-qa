@@ -1,0 +1,36 @@
+name: Three appliance pages targeted browser regression
+on:
+  push:
+    branches: [main]
+    paths: [qa/appliance-speed-request.json]
+permissions:
+  contents: read
+concurrency:
+  group: public-appliance-browser
+  cancel-in-progress: false
+jobs:
+  browser:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned browser tools
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts playwright@1.57.0 --no-audit --no-fund
+          npx playwright install --with-deps chromium webkit
+      - name: Check changed pages only
+        run: |
+          node --check qa/start543e-appliance-browser.mjs
+          node qa/start543e-appliance-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: appliance-browser
+          path: evidence/start543e-appliance-browser.json
+          retention-days: 7
