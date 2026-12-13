@@ -1,0 +1,24 @@
+name: Public Toshiba refrigerator official batch
+on:
+  push:
+    branches: [main]
+    paths: [qa/toshiba-refrigerator-request.json]
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install requests beautifulsoup4
+      - run: command -v pdftotext || (sudo apt-get update && sudo apt-get install -y poppler-utils)
+      - run: python qa/toshiba-refrigerator-harvest.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: toshiba-official-evidence
+          path: harvest/toshiba.json
+          retention-days: 7
