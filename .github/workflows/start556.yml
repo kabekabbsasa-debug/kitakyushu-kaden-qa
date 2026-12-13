@@ -1,0 +1,15 @@
+name: START556 Sharp refrigerator official harvest
+on:
+  push:
+    paths:
+      - qa/start556-request.json
+permissions:
+  contents: read
+jobs:
+  harvest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install requests beautifulsoup4
+      - run: python qa/start556.py
