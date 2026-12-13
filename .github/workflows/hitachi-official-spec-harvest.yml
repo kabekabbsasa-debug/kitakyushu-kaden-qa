@@ -1,0 +1,85 @@
+name: Public Hitachi refrigerator official HTML specification harvest
+on:
+  push:
+    branches: [main]
+    paths: [qa/hitachi-official-source-request.json]
+permissions:
+  contents: read
+jobs:
+  harvest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install requests beautifulsoup4
+      - name: Retrieve public manufacturer specification tables
+        run: |
+          cat > /tmp/harvest.py <<'PY'
+          import requests,bs4,re,concurrent.futures,json,hashlib,os,time
+          from urllib.parse import urljoin,urlparse
+          ROOT="https://kadenfan.hitachi.co.jp"
+          def get(url):
+              for attempt in range(2):
+                  try:
+                      r=requests.get(url,timeout=20,headers={"User-Agent":"Mozilla/5.0 (compatible; public manufacturer specification research)"})
+                      if r.status_code==200 and urlparse(r.url).hostname=="kadenfan.hitachi.co.jp":return r
+                      if r.status_code==404:break
+                  except requests.RequestException:pass
+              return None
+          def clean(t):return re.sub(r"\s+"," ",t).strip()
+          years=range(2026,2019,-1)
+          models={}
+          for y in years:
+              url=f"{ROOT}/support/rei/item/{y}.html"
+              r=get(url)
+              if not r: print("YEAR_FAIL",y,flush=True);continue
+              soup=bs4.BeautifulSoup(r.content,"html.parser")
+              found=set()
+              for a in soup.find_all("a",href=True):
+                  m=clean(a.get_text(" ",strip=True)).upper()
+                  if re.fullmatch(r"R[A-Z]?[-－][A-Z0-9-]{3,20}",m):
+                      m=m.replace("－","-")
+                      found.add(m);models[m]=(y,url,urljoin(url,a["href"]))
+              print("YEAR",y,len(found),flush=True)
+          def scan(entry):
+              m,(y,year_url,support)=entry
+              slug=m.lower().replace("-","")
+              variants=[slug]
+              if slug.endswith("l"):variants.append(slug[:-1])
+              for sl in variants:
+                  url=f"{ROOT}/rei/lineup/{sl}/spec.html"
+                  r=get(url)
+                  if not r:continue
+                  soup=bs4.BeautifulSoup(r.content,"html.parser")
+                  title=clean(soup.title.get_text(" ",strip=True)) if soup.title else ""
+                  # exact model must occur in specification area; alternate left-door model may share table
+                  main=soup.find("main") or soup
+                  for t in main.find_all("table"):
+                      raw=clean(t.get_text(" ",strip=True))
+                      if not ("定格内容積" in raw and ("質量" in raw or "重量" in raw) and ("外形寸法" in raw or "幅" in raw)):continue
+                      rows=[]
+                      for tr in t.find_all("tr"):
+                          cells=[clean(c.get_text(" ",strip=True)) for c in tr.find_all(["th","td"],recursive=False)]
+                          if cells:rows.append(cells)
+                      # do not conflate adjacent models, preserve original header and values
+                      if not re.search(r"(?<![A-Z0-9-])"+re.escape(m)+r"(?![A-Z0-9-])",raw+" "+title,re.I):continue
+                      return {"model":m,"year":y,"year_url":year_url,"source":r.url,"sha256":hashlib.sha256(r.content).hexdigest(),"title":title,"rows":rows}
+              return {"model":m,"year":y,"year_url":year_url,"support":support,"status":"no_exact_html_table"}
+          os.makedirs("evidence",exist_ok=True)
+          with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
+              out=list(ex.map(scan,models.items()))
+          for d in out:
+              print("SPEC "+json.dumps(d,ensure_ascii=False,separators=(",",":")),flush=True)
+          with open("evidence/hitachi-spec.json","w") as f:json.dump(out,f,ensure_ascii=False,indent=2)
+          print("SUMMARY",len(out),sum("rows" in d for d in out),flush=True)
+          
+          PY
+          python /tmp/harvest.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hitachi-official-specifications
+          path: evidence/hitachi-spec.json
+          retention-days: 7
