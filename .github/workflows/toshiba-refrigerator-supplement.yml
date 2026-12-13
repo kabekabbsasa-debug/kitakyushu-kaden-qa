@@ -1,0 +1,23 @@
+name: Public Toshiba refrigerator supplemental specification batch
+on:
+  push:
+    branches: [main]
+    paths: [qa/toshiba-refrigerator-supplement.json]
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install requests beautifulsoup4
+      - run: python qa/toshiba-refrigerator-supplement.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: toshiba-supplement-evidence
+          path: harvest/supplement.json
+          retention-days: 7
