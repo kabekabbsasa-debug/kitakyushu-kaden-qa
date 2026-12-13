@@ -1,0 +1,16 @@
+name: START556C Sharp direct manual supplement
+on:
+  push:
+    paths:
+      - qa/start556c-request.json
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install requests
+      - run: command -v pdftotext || (sudo apt-get update -qq && sudo apt-get install -y poppler-utils)
+      - run: python qa/start556c.py
