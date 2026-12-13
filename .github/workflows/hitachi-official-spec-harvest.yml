@@ -26,7 +26,7 @@ jobs:
                       r=requests.get(url,timeout=20,headers={"User-Agent":"Mozilla/5.0 (compatible; public manufacturer specification research)"})
                       if r.status_code==200 and urlparse(r.url).hostname in ("kadenfan.hitachi.co.jp","www.kadenova.global"):return r
                       if r.status_code!=200:print("HTTP",r.status_code,url,flush=True)
-                  if r.status_code==404:break
+                      if r.status_code==404:break
                   except requests.RequestException:pass
               return None
           def clean(t):return re.sub(r"\s+"," ",t).strip()
