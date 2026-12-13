@@ -8,50 +8,18 @@ permissions:
 jobs:
   research:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: pip install requests beautifulsoup4
-      - name: Retrieve manufacturer product facts
-        run: |
-          export MODELS="$(python -c 'import json;print(json.dumps(json.load(open("qa/panasonic-refrigerator-official-request.json"))["models"]))')"
-          cat > /tmp/harvest.py <<'PY'
-          import requests,bs4,re,json,hashlib,concurrent.futures,os
-          from urllib.parse import urlparse
-          models=json.loads(os.environ["MODELS"])
-          def get(url):
-           try:
-            r=requests.get(url,timeout=15,headers={"User-Agent":"Mozilla/5.0"})
-            if r.status_code==200 and urlparse(r.url).hostname in ("panasonic.jp","www.panasonic.jp"):return r
-           except requests.RequestException:pass
-          def clean(s):return re.sub(r"\s+"," ",s).strip()
-          def collect(m):
-           base="https://panasonic.jp/reizo/products/"+m
-           r=get(base+"/spec.html")
-           if not r:return dict(model=m,status="no_spec")
-           soup=bs4.BeautifulSoup(r.content,"html.parser")
-           title=clean(soup.title.get_text()) if soup.title else ""
-           h1=" ".join(clean(h.get_text(" ",strip=True)) for h in soup.select("h1"))
-           if not re.search(r"(?<![A-Z0-9-])"+re.escape(m)+r"(?![A-Z0-9-])",title+" "+h1):return dict(model=m,status="different_model",title=title)
-           rows=[]
-           for t in soup.select("table"):
-            for tr in t.select("tr"):
-             c=[clean(x.get_text(" ",strip=True)) for x in tr.find_all(["th","td"],recursive=False)]
-             if c:rows.append(c)
-           p=get(base+".html")
-           date=[]
-           if p:
-            ps=bs4.BeautifulSoup(p.content,"html.parser")
-            for line in ps.stripped_strings:
-             if re.search(r"20[12]\d\s*年\s*\d{1,2}\s*月.{0,12}発売|発売日\s*[：:]?\s*20[12]\d",line):date.append(clean(line))
-            for m1 in re.finditer(r'"(?:releaseDate|datePublished)"\s*:\s*"([^"]+)"',p.text):date.append(m1.group(0))
-           return dict(model=m,source=r.url,sha256=hashlib.sha256(r.content).hexdigest(),title=title,rows=rows,release_candidates=date[:12],overview=p.url if p else None)
-          with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:out=list(ex.map(collect,models))
-          for d in out:print("PANASPEC "+json.dumps(d,ensure_ascii=False,separators=(",",":")),flush=True)
-          print("SUMMARY",len(out),sum(bool(x.get("rows")) for x in out),flush=True)
-          
-          PY
-          python /tmp/harvest.py
+      - run: command -v pdftotext || (sudo apt-get update && sudo apt-get install -y poppler-utils)
+      - name: Retrieve official product, support, manual and discovery data
+        run: python qa/panasonic-refrigerator-complement.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: panasonic-official-complement
+          path: harvest/panasonic-complement.json
+          retention-days: 7
