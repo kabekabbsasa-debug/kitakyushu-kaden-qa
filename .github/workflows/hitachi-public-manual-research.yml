@@ -1,0 +1,84 @@
+name: Public manufacturer manual specification research
+on:
+  push:
+    branches: [main]
+    paths: [qa/hitachi-public-manual-request.json]
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install requests beautifulsoup4 pymupdf==1.26.7
+      - name: Extract factual specification table coordinates from public manuals
+        run: |
+          cat > /tmp/harvest.py <<'PY'
+          import requests,bs4,re,concurrent.futures,json,hashlib,os,fitz
+          from urllib.parse import urljoin,urlparse
+          ROOT="https://www.kadenova.global/ja-jp/hitachi"
+          allowed={"www.kadenova.global","kadenfan.hitachi.co.jp"}
+          def get(url):
+              try:
+                  if urlparse(url).hostname not in allowed:return None
+                  r=requests.get(url,timeout=18,headers={"User-Agent":"Mozilla/5.0"})
+                  if r.status_code==200 and urlparse(r.url).hostname in allowed:return r
+              except requests.RequestException:pass
+              return None
+          models={}
+          for y in range(2026,2019,-1):
+              r=get(f"{ROOT}/support/rei/item/{y}.html")
+              if not r:continue
+              for a in bs4.BeautifulSoup(r.content,"html.parser").find_all("a",href=True):
+                  m=a.get_text(strip=True).upper().replace("－","-")
+                  if re.fullmatch(r"R[A-Z]?-[A-Z0-9-]{3,20}",m):models[m]=y
+          print("YEAR_LIST",len(models),flush=True)
+          def collect(item):
+              m,y=item
+              support=f"{ROOT}/support/rei/item/{m}/manual.html"
+              r=get(support)
+              if not r:return dict(model=m,year=y,status="no_manual_page")
+              soup=bs4.BeautifulSoup(r.content,"html.parser")
+              urls=list(dict.fromkeys(urljoin(r.url,a["href"]) for a in soup.find_all("a",href=True) if ".pdf" in a["href"].lower()))
+              for url in urls[:3]:
+                  rr=get(url)
+                  if not rr or not rr.content.startswith(b"%PDF"):continue
+                  try:
+                      doc=fitz.open(stream=rr.content,filetype="pdf")
+                      for idx in range(len(doc)-1,max(-1,len(doc)-14),-1):
+                          p=doc[idx]; txt=p.get_text("text")
+                          if not all(k in txt for k in ["定格","内容積","質量","寸法"]):continue
+                          # Preserve line grouping and coordinate data; no images or manuals redistributed.
+                          blocks=[]
+                          for b in p.get_text("dict")["blocks"]:
+                              for line in b.get("lines",[]):
+                                  spans=line["spans"]; t="".join(x["text"] for x in spans).strip()
+                                  if t:blocks.append([round(line["bbox"][0],1),round(line["bbox"][1],1),t])
+                          # table extraction; use only actual rows of identified specification tables
+                          tables=[]
+                          try:
+                              for table in p.find_tables().tables:
+                                  rows=table.extract()
+                                  if rows:tables.append(rows)
+                          except Exception:pass
+                          return dict(model=m,year=y,source=rr.url,page=idx+1,sha256=hashlib.sha256(rr.content).hexdigest(),tables=tables,blocks=blocks)
+                  except Exception:pass
+              return dict(model=m,year=y,status="no_spec_table")
+          os.makedirs("evidence",exist_ok=True)
+          with concurrent.futures.ThreadPoolExecutor(max_workers=5) as ex:
+              out=list(ex.map(collect,models.items()))
+          for d in out:print("PDFSPEC "+json.dumps(d,ensure_ascii=False,separators=(",",":")),flush=True)
+          with open("evidence/official-pdf-spec.json","w") as f:json.dump(out,f,ensure_ascii=False)
+          print("SUMMARY",len(out),sum("blocks" in d for d in out),flush=True)
+          
+          PY
+          python /tmp/harvest.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: official-manual-spec-data
+          path: evidence/official-pdf-spec.json
+          retention-days: 7
