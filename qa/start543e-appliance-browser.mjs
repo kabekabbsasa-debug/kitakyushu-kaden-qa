@@ -1,7 +1,8 @@
 import { chromium, webkit } from 'playwright';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
-const req=JSON.parse(fs.readFileSync('qa/appliance-speed-request.json','utf8'));
+const narrow=process.env.QA_NARROW_RECHECK==='1';
+const req=JSON.parse(fs.readFileSync(narrow?'qa/appliance-narrow-recheck-request.json':'qa/appliance-speed-request.json','utf8'));
 assert.equal(req.public_safe,true);
 assert.match(req.origin,/^https:\/\/[a-f0-9]{8,32}\.kitakyushu-kaden\.pages\.dev$/);
 const live='https://kitakyushu-kaden.jp';
@@ -11,6 +12,7 @@ const results=[];
 async function inspect(browser,origin,path,width,baselineOnly=false){
  const ctx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1});
  const page=await ctx.newPage();
+ page.setDefaultTimeout(10000);
  const failed=[],errors=[],assets=[];
  await page.route('**/*',async route=>{
    const r=route.request(),u=new URL(r.url());
@@ -35,7 +37,7 @@ async function inspect(browser,origin,path,width,baselineOnly=false){
   if(baselineOnly)return snapshot;
   await check('viewport and page width',async()=>{const x=await page.evaluate(()=>[innerWidth,document.documentElement.scrollWidth]);assert.ok(x[0]<=width+2&&x[1]<=width+2,JSON.stringify(x));});
   await check('hero image decoded',async()=>{const image=page.locator('img[loading=eager]').first();await image.waitFor({state:'visible'});assert.ok(await image.evaluate(async el=>{await el.decode();return el.naturalWidth>0;}));});
-  await check('mobile menu open and close',async()=>{const menu=page.locator('details.mobile-menu'),summary=menu.locator('summary');await summary.click();assert.ok(await menu.evaluate(x=>x.open));const r=await menu.locator('nav').boundingBox();assert.ok(r&&r.x>=-2&&r.x+r.width<=width+2,JSON.stringify(r));await summary.click();assert.ok(!(await menu.evaluate(x=>x.open)));});
+  await check('mobile menu open and close',async()=>{const menu=page.locator('details.mobile-menu'),summary=menu.locator('summary');await summary.click();try{assert.ok(await menu.evaluate(x=>x.open));const r=await menu.locator('nav').boundingBox();assert.ok(r&&r.x>=-2&&r.x+r.width<=width+2,JSON.stringify(r));}finally{if(await menu.evaluate(x=>x.open))await summary.click();}assert.ok(!(await menu.evaluate(x=>x.open)));});
   await check('price table reachable and visible',async()=>{const table=page.locator('table').first();await table.scrollIntoViewIfNeeded();assert.ok(await table.isVisible());assert.match(normalize(await table.innerText()),/円|個別査定/);if(path!='/washing-machine'){const d=page.locator('details.kdc-price-year').nth(1);await d.locator('summary').click();assert.ok(await d.evaluate(x=>x.open));assert.ok(await d.locator('table').isVisible());}});
   await check('phone and LINE buttons present',async()=>{assert.ok(await page.locator('main a[href^="tel:"]').first().isVisible());assert.ok(await page.locator('main a[href^="https://lin.ee/"]').first().isVisible());});
   if(path!='/washing-machine'){
@@ -53,7 +55,7 @@ for(const [name,type] of [['chromium',chromium],['webkit',webkit]]){
  try{
   for(const path of paths){
    const baseline=await inspect(browser,live,path,390,true);
-   for(const width of [320,390,430]){
+   for(const width of (narrow?[320]:[320,390,430])){
     const row=await inspect(browser,req.origin,path,width);
     if(row.snapshot){try{assert.deepEqual(row.snapshot,baseline);row.checks.push('public price, contact and H1 text match')}catch(e){row.failed.push({name:'public content equality',error:String(e.message).slice(0,300)});}}
     delete row.snapshot;
@@ -67,4 +69,4 @@ const summary={origin:req.origin,cases:results.length,passed:results.filter(x=>!
 fs.mkdirSync('evidence',{recursive:true});
 fs.writeFileSync('evidence/start543e-appliance-browser.json',JSON.stringify({summary,results},null,2));
 console.log('APPLIANCE_BROWSER_SUMMARY '+JSON.stringify(summary));
-if(summary.passed!==18)process.exitCode=1;
+if(summary.passed!==(narrow?6:18))process.exitCode=1;
