@@ -1,0 +1,15 @@
+name: START552 public refrigerator research
+on:
+  push:
+    paths:
+      - qa/start552-request.json
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install requests beautifulsoup4
+      - run: python qa/start552.py
