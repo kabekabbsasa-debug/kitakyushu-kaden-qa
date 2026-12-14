@@ -1,0 +1,72 @@
+name: Public release baseline and prior speed evidence fingerprint
+on:
+  push:
+    branches: [qa-public-567-20261214]
+    paths: ['.github/workflows/public-567-baseline.yml']
+permissions:
+  contents: read
+jobs:
+  public-only:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - name: Read only already accessible public pages and dependencies
+        shell: bash
+        run: |
+          python - <<'PY'
+          import hashlib,json,re,urllib.request,urllib.parse,concurrent.futures,xml.etree.ElementTree as ET
+          from html.parser import HTMLParser
+          from pathlib import Path
+          origins=['https://kitakyushu-kaden.jp','https://6786e394.kitakyushu-kaden.pages.dev','https://a991c6b1.kitakyushu-kaden.pages.dev']
+          targets=['/television','/washing-machine','/blu-ray-recorder']
+          class P(HTMLParser):
+              def __init__(self):super().__init__();self.refs=[]
+              def handle_starttag(self,tag,attrs):
+                  a=dict(attrs)
+                  if tag=='link' and 'stylesheet' in a.get('rel','').split():self.refs.append(a.get('href',''))
+                  if tag=='script' and a.get('src'):self.refs.append(a['src'])
+                  if tag in ['img','source']:
+                      if a.get('src'):self.refs.append(a['src'])
+                      for x in a.get('srcset','').split(','):
+                          if x.strip():self.refs.append(x.strip().split()[0])
+          def get(url):
+              try:
+                  req=urllib.request.Request(url,headers={'User-Agent':'KDC public read-only QA','Accept-Encoding':'identity'})
+                  with urllib.request.urlopen(req,timeout=15) as r:
+                      if urllib.parse.urlsplit(r.url).hostname!=urllib.parse.urlsplit(url).hostname:raise ValueError('unexpected origin')
+                      b=r.read(8000000)
+                      return {'url':url,'status':r.status,'sha256':hashlib.sha256(b).hexdigest(),'bytes':len(b),'robots':r.headers.get('X-Robots-Tag','')},b
+              except Exception as e:return {'url':url,'error':str(e)[:250]},b''
+          def check(pair):
+              origin,path=pair; row,b=get(origin+path); p=P();p.feed(b.decode('utf-8','replace'))
+              def same(ref,base):
+                  u=urllib.parse.urljoin(base,ref);v=urllib.parse.urlsplit(u)
+                  return v.scheme=='https' and v.netloc==urllib.parse.urlsplit(origin).netloc and v.path and u or None
+              refs={same(ref,origin+path) for ref in p.refs if ref};refs.discard(None)
+              found={}
+              for _ in range(3):
+                  batch=sorted(refs-set(found))
+                  if not batch:break
+                  with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
+                      for u,(a,body) in zip(batch,ex.map(get,batch)):
+                          found[u]=a
+                          if urllib.parse.urlsplit(u).path.endswith('.css'):
+                              for match in re.findall(r'url\(\s*["\']?([^)"\']+)["\']?\s*\)|@import\s+["\']([^"\']+)',body.decode('utf-8','replace')):
+                                  x=same(next(v for v in match if v),u)
+                                  if x:refs.add(x)
+              return {'page':row,'assets':list(found.values())}
+          with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex: results=list(ex.map(check,[(o,p) for o in origins for p in targets]))
+          sm,b=get(origins[0]+'/sitemap.xml')
+          try:
+              loc=[x.text for x in ET.fromstring(b).iter() if x.tag.rsplit('}',1)[-1]=='loc']
+              sm.update({'urls':len(loc),'unique':len(set(loc)),'details':sum('/model/' in x for x in loc)})
+          except Exception as e:sm['xml_error']=str(e)
+          out={'scope':'already-public GET only; no unpublished candidate files or credentials','pages':results,'sitemap':sm}
+          Path('public-evidence.json').write_text(json.dumps(out,ensure_ascii=False))
+          print('PUBLIC_BASELINE '+json.dumps({'pages':[{'page':r['page'],'assets':len(r['assets']),'asset_errors':sum('error' in x for x in r['assets'])} for r in results],'sitemap':sm},ensure_ascii=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: public-baseline-fingerprints
+          path: public-evidence.json
+          retention-days: 7
