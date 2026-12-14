@@ -1,16 +1,332 @@
 [
   {
-    "model": "RAS-2216TC",
-    "url": "https://www.toshiba-living.jp/rev.php?no=102121&sid=1",
-    "candidates": [
-      "RAS-2216TC"
-    ]
+    "model": "RAS-2211TL"
   },
   {
-    "model": "RAS-2215TC",
-    "url": "https://www.toshiba-living.jp/rev.php?no=101541&sid=1",
-    "candidates": [
-      "RAS-2215TC"
-    ]
+    "model": "RAS-2211TM"
+  },
+  {
+    "model": "RAS-2212T"
+  },
+  {
+    "model": "RAS-2212TM"
+  },
+  {
+    "model": "RAS-2213TM"
+  },
+  {
+    "model": "RAS-2216TM"
+  },
+  {
+    "model": "RAS-2511TL"
+  },
+  {
+    "model": "RAS-2511TM"
+  },
+  {
+    "model": "RAS-2512T"
+  },
+  {
+    "model": "RAS-2512TM"
+  },
+  {
+    "model": "RAS-2513TM"
+  },
+  {
+    "model": "RAS-2516TM"
+  },
+  {
+    "model": "RAS-2811TL"
+  },
+  {
+    "model": "RAS-2811TM"
+  },
+  {
+    "model": "RAS-2812T"
+  },
+  {
+    "model": "RAS-2812TM"
+  },
+  {
+    "model": "RAS-2813TM"
+  },
+  {
+    "model": "RAS-2816TM"
+  },
+  {
+    "model": "RAS-3611TL"
+  },
+  {
+    "model": "RAS-3612T"
+  },
+  {
+    "model": "RAS-4011TL"
+  },
+  {
+    "model": "RAS-4011TM"
+  },
+  {
+    "model": "RAS-4012T"
+  },
+  {
+    "model": "RAS-4012TM"
+  },
+  {
+    "model": "RAS-4013TM"
+  },
+  {
+    "model": "RAS-4016TM"
+  },
+  {
+    "model": "RAS-G225DRH"
+  },
+  {
+    "model": "RAS-H221RBK"
+  },
+  {
+    "model": "RAS-H251RT"
+  },
+  {
+    "model": "RAS-H401RBK"
+  },
+  {
+    "model": "RAS-H401RT"
+  },
+  {
+    "model": "RAS-H40X"
+  },
+  {
+    "model": "RAS-H562RBK"
+  },
+  {
+    "model": "RAS-J221PBK"
+  },
+  {
+    "model": "RAS-J221PT"
+  },
+  {
+    "model": "RAS-J221RBK"
+  },
+  {
+    "model": "RAS-J221RT"
+  },
+  {
+    "model": "RAS-J251PBK"
+  },
+  {
+    "model": "RAS-J251PT"
+  },
+  {
+    "model": "RAS-J251RBK"
+  },
+  {
+    "model": "RAS-J251RT"
+  },
+  {
+    "model": "RAS-J281PBK"
+  },
+  {
+    "model": "RAS-J281RBK"
+  },
+  {
+    "model": "RAS-J281RT"
+  },
+  {
+    "model": "RAS-J401PBK"
+  },
+  {
+    "model": "RAS-J401RBK"
+  },
+  {
+    "model": "RAS-J401RT"
+  },
+  {
+    "model": "RAS-J562RBK"
+  },
+  {
+    "model": "RAS-K221DRBK"
+  },
+  {
+    "model": "RAS-K221DXBK"
+  },
+  {
+    "model": "RAS-K221DXS"
+  },
+  {
+    "model": "RAS-K221DXT"
+  },
+  {
+    "model": "RAS-K251DRBK"
+  },
+  {
+    "model": "RAS-K251DXBK"
+  },
+  {
+    "model": "RAS-K251DXT"
+  },
+  {
+    "model": "RAS-K281DRBK"
+  },
+  {
+    "model": "RAS-K281DXBK"
+  },
+  {
+    "model": "RAS-K281DXT"
+  },
+  {
+    "model": "RAS-K361DRBK"
+  },
+  {
+    "model": "RAS-K401DXBK"
+  },
+  {
+    "model": "RAS-K401DXT"
+  },
+  {
+    "model": "RAS-K402DRBK"
+  },
+  {
+    "model": "RAS-K562DRBK"
+  },
+  {
+    "model": "RAS-K562DXBK"
+  },
+  {
+    "model": "RAS-K562DXT"
+  },
+  {
+    "model": "RAS-K632DRBK"
+  },
+  {
+    "model": "RAS-K712DRBK"
+  },
+  {
+    "model": "RAS-K802DRBK"
+  },
+  {
+    "model": "RAS-N221DRBK"
+  },
+  {
+    "model": "RAS-N221DXT"
+  },
+  {
+    "model": "RAS-N251DRBK"
+  },
+  {
+    "model": "RAS-N251DXT"
+  },
+  {
+    "model": "RAS-N281DRBK"
+  },
+  {
+    "model": "RAS-N281DXT"
+  },
+  {
+    "model": "RAS-N361DRBK"
+  },
+  {
+    "model": "RAS-N401DXT"
+  },
+  {
+    "model": "RAS-N562DXT"
+  },
+  {
+    "model": "RAS-N712DRBK"
+  },
+  {
+    "model": "RAS-N802DRBK"
+  },
+  {
+    "model": "RAS-N802E4DR"
+  },
+  {
+    "model": "RAS-U221DXT"
+  },
+  {
+    "model": "RAS-U221E5X"
+  },
+  {
+    "model": "RAS-U251DXT"
+  },
+  {
+    "model": "RAS-U281DXT"
+  },
+  {
+    "model": "RAS-U401DXT"
+  },
+  {
+    "model": "RAS-U562DXT"
+  },
+  {
+    "model": "RAS-V221DRKS"
+  },
+  {
+    "model": "RAS-V221DRS"
+  },
+  {
+    "model": "RAS-V221DXT"
+  },
+  {
+    "model": "RAS-V221E6DR"
+  },
+  {
+    "model": "RAS-V251DRKS"
+  },
+  {
+    "model": "RAS-V251DRS"
+  },
+  {
+    "model": "RAS-V251DXT"
+  },
+  {
+    "model": "RAS-V281DRKS"
+  },
+  {
+    "model": "RAS-V281DRS"
+  },
+  {
+    "model": "RAS-V281DXT"
+  },
+  {
+    "model": "RAS-V361DRKS"
+  },
+  {
+    "model": "RAS-V361DRS"
+  },
+  {
+    "model": "RAS-V401DXT"
+  },
+  {
+    "model": "RAS-V402DRKS"
+  },
+  {
+    "model": "RAS-V402DRS"
+  },
+  {
+    "model": "RAS-V562DRKS"
+  },
+  {
+    "model": "RAS-V562DRS"
+  },
+  {
+    "model": "RAS-V562DXT"
+  },
+  {
+    "model": "RAS-V632DRKS"
+  },
+  {
+    "model": "RAS-V632DRS"
+  },
+  {
+    "model": "RAS-V712DRKS"
+  },
+  {
+    "model": "RAS-V712DRS"
+  },
+  {
+    "model": "RAS-V802DRKS"
+  },
+  {
+    "model": "RAS-V802DRS"
   }
 ]
