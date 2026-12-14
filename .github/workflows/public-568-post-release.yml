@@ -1,0 +1,71 @@
+name: Public second release post-deploy verification (read-only)
+on:
+  push:
+    branches: [qa-public-568-20261214]
+    paths: ['qa/second-release-request.json']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate explicit request and live production content
+        run: |
+          python - <<'PY'
+          import concurrent.futures,hashlib,json,re,urllib.request,urllib.error,xml.etree.ElementTree as ET
+          from pathlib import Path
+          from html.parser import HTMLParser
+          request=json.loads(Path('qa/second-release-request.json').read_text())
+          assert set(request)=={'request_id','origin','expected_urls','expected_details','expected_hashes','new_model_paths','excluded_paths'}
+          assert request['origin']=='https://kitakyushu-kaden.jp'
+          assert re.fullmatch('[A-Za-z0-9_-]{12,100}',request['request_id'])
+          assert 100<=request['expected_urls']<=20000 and 1<=request['expected_details']<=request['expected_urls']
+          origin=request['origin']; hashes=request['expected_hashes']; new=request['new_model_paths']; excluded=request['excluded_paths']
+          assert '/' in hashes and '/sitemap.xml' in hashes
+          assert all(re.fullmatch('[a-f0-9]{64}',s) for s in hashes.values())
+          assert all(re.fullmatch(r'/[A-Za-z0-9/_\-.]*',p) and not p.startswith('//') for p in [*hashes,*new,*excluded])
+          class Doc(HTMLParser):
+              def __init__(self):super().__init__();self.canon=[];self.noindex=False
+              def handle_starttag(self,tag,attrs):
+                  a=dict(attrs)
+                  if tag=='link' and 'canonical' in a.get('rel','').lower().split():self.canon.append(a.get('href'))
+                  if tag=='meta' and a.get('name','').lower() in ('robots','googlebot') and 'noindex' in a.get('content','').lower():self.noindex=True
+          def check(p):
+              try:
+                  req=urllib.request.Request(origin+p,headers={'User-Agent':'KDC public read-only verification','Cache-Control':'no-cache','Accept-Encoding':'identity'})
+                  with urllib.request.urlopen(req,timeout=20) as r:
+                      b=r.read();status=r.status;final=r.url;robots=r.headers.get('X-Robots-Tag','')
+              except urllib.error.HTTPError as e:
+                  b=e.read();status=e.code;final=e.url;robots=e.headers.get('X-Robots-Tag','')
+              except Exception as e:return {'path':p,'pass':False,'error':str(e)}
+              row={'path':p,'status':status,'sha256':hashlib.sha256(b).hexdigest(),'robots':robots,'final':final}
+              if p in excluded:
+                  row['pass']=status==404;return row
+              ok=status==200 and final==origin+p and 'noindex' not in robots.lower()
+              if p in hashes:row['exact_hash']=row['sha256']==hashes[p];ok=ok and row['exact_hash']
+              if p in new:
+                  d=Doc();d.feed(b.decode('utf8','replace'));row.update({'canonical':d.canon,'noindex':d.noindex});ok=ok and d.canon==[origin+p] and not d.noindex
+              if p=='/sitemap.xml':
+                  try:
+                      loc=[x.text for x in ET.fromstring(b).iter() if x.tag.rsplit('}',1)[-1]=='loc']
+                      row.update({'urls':len(loc),'unique':len(set(loc)),'details':sum('/model/' in x for x in loc),'missing_new':[p for p in new if origin+p not in loc],'excluded_present':[p for p in excluded if origin+p in loc]})
+                      ok=ok and row['urls']==row['unique']==request['expected_urls'] and row['details']==request['expected_details'] and not row['missing_new'] and not row['excluded_present']
+                  except Exception as e:row['xml_error']=str(e);ok=False
+              row['pass']=ok;return row
+          paths=list(dict.fromkeys([*hashes,*new,*excluded]))
+          with concurrent.futures.ThreadPoolExecutor(max_workers=5) as ex:rows=list(ex.map(check,paths))
+          out={'request_id':request['request_id'],'rows':rows,'pass':all(x['pass'] for x in rows),'note':'Exact HTTP response mismatch is a diagnostic, not proof that deployment failed. Inspect deployment state and repeat read-only verification if needed; never automatically redeploy.'}
+          Path('second-release-result.json').write_text(json.dumps(out,ensure_ascii=False,indent=2))
+          print(json.dumps(out,ensure_ascii=False))
+          if not out['pass']:raise SystemExit(1)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: second-release-live-evidence
+          path: second-release-result.json
+          retention-days: 30
