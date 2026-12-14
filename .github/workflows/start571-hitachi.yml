@@ -1,0 +1,85 @@
+name: START571 Hitachi washer official specifications
+on:
+  push:
+    branches: [qa-public-571-20261214]
+    paths: ['.github/workflows/start571-hitachi.yml']
+permissions:
+  contents: read
+jobs:
+  official:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - name: Read official model pages and manufacturer manuals
+        run: |
+          python - <<'PY'
+          import urllib.request,urllib.parse,concurrent.futures as cf,json,re,unicodedata,subprocess,tempfile,pathlib
+          from html.parser import HTMLParser
+          base='https://kadenfan.hitachi.co.jp'
+          models='BW-G70P BW-V100P BW-V100PE6 BW-V70P BW-V70PE6 BW-V80P BW-V80PE6 BW-X100P BW-X100PE6 BW-X120P BW-X90P BW-X90PE6 NW-R706 BW-DV80M BW-DX100M BW-G70M BW-V100MR BW-V70ME5 BW-V80ME5 BW-X100ME5 BW-X90ME5 BW-G70K BW-V70KE4 BW-V80KE4 BW-X100KE4 BW-X90KE4 NW-50K BW-DV80J BW-DX100J BW-DX100JE3 BW-DX120J BW-DX90J BW-DX90JE3 BW-G70J BW-V100J BW-V70J BW-V70JE3 BW-V80J BW-V80JE3 BW-X100J BW-X100JE3 BW-X120J BW-X90J BW-X90JE3 NW-50J BW-DKX120H BW-DV80H BW-DX100H BW-DX100HBK BW-DX100HE2 BW-DX120H BW-DX90H BW-DX90HE2 BW-G70H BW-V70H BW-V70HE2 BW-V80H BW-V80HE2 BW-X100H BW-X100HE2 BW-X120H BW-X90H BW-X90HE2 NW-50H NW-50G NW-70G BW-DKX120G BW-DX120GE9 BW-DX90GE9 BW-DBK100G BW-X100GE9 BW-X90GE9 BW-V80GE9 BW-V70GE9 BW-DX120G BW-DX100G BW-DX90G BW-DV80G BW-X120G BW-X100G BW-X90G BW-V80G BW-V70G BW-T807'.split()
+          def norm(s):return ' '.join(unicodedata.normalize('NFKC',s).split())
+          class P(HTMLParser):
+              def __init__(self):super().__init__();self.rows=[];self.row=None;self.cell=None;self.text=[];self.links=[];self.skip=0;self.head=[];self.h=False
+              def handle_starttag(self,t,a):
+                  a=dict(a)
+                  if t in ('script','style'):self.skip+=1
+                  if t=='tr':self.row=[]
+                  if t in ('td','th') and self.row is not None:self.cell=[]
+                  if t in ('h1','title'):self.h=True
+                  if t=='a' and a.get('href'):self.links.append(a['href'])
+              def handle_endtag(self,t):
+                  if t in ('script','style'):self.skip=max(0,self.skip-1)
+                  if t in ('td','th') and self.cell is not None and self.row is not None:self.row.append(norm(' '.join(self.cell)));self.cell=None
+                  if t=='tr' and self.row is not None:self.rows.append(self.row);self.row=None
+                  if t in ('h1','title'):self.h=False
+              def handle_data(self,d):
+                  if self.skip:return
+                  self.text.append(d)
+                  if self.cell is not None:self.cell.append(d)
+                  if self.h:self.head.append(d)
+          def fetch(u):
+              with urllib.request.urlopen(urllib.request.Request(u,headers={'User-Agent':'Mozilla/5.0'}),timeout=15) as r:return r.read(12000000),r.url,r.headers.get_content_charset() or 'utf8'
+          def html(u):
+              b,f,c=fetch(u);p=P();p.feed(b.decode(c,'replace'));return p,f
+          def run(m):
+              r={'m':m,'attempts':[]}
+              for u in [base+'/wash/lineup/'+m.lower()+'/spec.html',base+'/support/wash/item/'+m+'/manual.html']:
+                  try:
+                      p,f=html(u);h=norm(' '.join(p.head));r['attempts'].append({'url':u,'final':f,'heading':h,'rows':len(p.rows)})
+                      if not re.search(r'(?<![A-Z0-9-])'+re.escape(m)+r'(?![A-Z0-9-])',h+' '+norm(' '.join(p.text))[:3500],re.I):continue
+                      if 'lineup' in u:r.update(spec_url=f,heading=h,rows=p.rows,text=norm(' '.join(p.text))[:15000])
+                      else:
+                          links=list(dict.fromkeys(urllib.parse.urljoin(f,x) for x in p.links if '.pdf' in x.lower()))
+                          r.update(manual_url=f,manual_links=links)
+                          for pdf in links[:4]:
+                              try:
+                                  bb,ff,_=fetch(pdf)
+                                  if not bb.startswith(b'%PDF'):continue
+                                  with tempfile.TemporaryDirectory() as td:
+                                      a=pathlib.Path(td)/'a.pdf';a.write_bytes(bb)
+                                      t=subprocess.check_output(['pdftotext','-layout',str(a),'-'],timeout=20).decode('utf8','replace')
+                                      pages=t.split('\f')
+                                      matches=[]
+                                      for i,pag in enumerate(pages):
+                                          n=norm(pag)
+                                          if re.search(r'質\s*量',n) and re.search(r'外\s*形\s*寸\s*法',n) and re.search(r'容\s*量',n):
+                                              matches.append({'page':i+1,'text':pag[:9500]})
+                                      if matches:r.setdefault('manual_specs',[]).append({'url':ff,'pages':matches})
+                              except Exception as e:r['attempts'].append({'pdf':pdf,'error':str(e)[:150]})
+                  except Exception as e:r['attempts'].append({'url':u,'error':str(e)[:150]})
+              return r
+          with cf.ThreadPoolExecutor(max_workers=8) as ex:rows=list(ex.map(run,models))
+          years={}
+          for y in range(2021,2027):
+              try:
+                  p,f=html(base+'/support/wash/item/'+str(y)+'.html');years[y]={'url':f,'models':sorted(set(re.findall(r'(?:BW|NW)-[A-Z0-9]+',norm(' '.join(p.text)))))}
+              except Exception as e:years[y]={'error':str(e)}
+          pathlib.Path('official.json').write_text(json.dumps({'rows':rows,'years':years},ensure_ascii=False))
+          print('SUMMARY '+json.dumps({'targets':len(rows),'html':sum(bool(r.get('rows')) for r in rows),'manual':sum(bool(r.get('manual_specs')) for r in rows),'year_lists':years},ensure_ascii=False))
+          for r in rows:print('FACT '+json.dumps({k:v for k,v in r.items() if k!='text'},ensure_ascii=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hitachi-washer-official
+          path: official.json
+          retention-days: 14
