@@ -1,0 +1,68 @@
+name: Mitsubishi official specification supplement - exact product IDs
+on:
+  push:
+    branches: [qa-public-569-20261214]
+    paths: ['.github/workflows/start569b-mitsubishi.yml']
+permissions:
+  contents: read
+jobs:
+  evidence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Read manufacturer exact product specification data
+        run: |
+          python - <<'PY'
+          import concurrent.futures as cf, urllib.request, urllib.parse as u, re, json, html
+          from pathlib import Path
+          from html.parser import HTMLParser
+          base='https://www.mitsubishielectric.co.jp'
+          # All product IDs from manufacturer listing or exact indexed manufacturer product URLs.
+          ids='369116 369115 369118 369117 369096 369119 369108 369107 369102 369101 369110 369109 369104 369103 369098 369097 369120 369095 357264 357263 357272 357271 357276 357275 357260 357259 357256 357255 357244 357243 357248 357247 357252 357251 357280 357279 357284 357283 357236 357235 357286 337603 354344 337597 357227 324277 357231 332884 337588 337590 315869 315866 337596 337602 354337 354336 337586 337594 337584 333499 337600 337585 356539 356540 333498 333500 356541 333502 326464 326465 326466 324274 326459 326458 324271 320318 333507 333496 326468 333493 332878 310036 320321 333492 326462 332876'.split()
+          class P(HTMLParser):
+              def __init__(self):super().__init__();self.text=[];self.links=[];self.href=None;self.a=[];self.skip=0
+              def handle_starttag(self,t,attrs):
+                  a=dict(attrs)
+                  if t in ('style','script'):self.skip+=1
+                  if t=='a':self.href=a.get('href','');self.a=[]
+              def handle_endtag(self,t):
+                  if t in ('style','script'):self.skip=max(0,self.skip-1)
+                  if t=='a' and self.href is not None:self.links.append([self.href,' '.join(self.a)]);self.href=None
+              def handle_data(self,d):
+                  if self.skip:return
+                  s=' '.join(d.split())
+                  if s:self.text.append(s)
+                  if s and self.href is not None:self.a.append(s)
+          def fetch(url):
+              try:
+                  req=urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0'})
+                  with urllib.request.urlopen(req,timeout=15) as r:
+                      raw=r.read(2500000); final=r.url; charset=r.headers.get_content_charset() or 'utf-8'
+                  p=P();p.feed(raw.decode(charset,errors='replace'))
+                  return dict(url=url,final=final,text=' '.join(p.text),links=p.links)
+              except Exception as e:return dict(url=url,error=str(e))
+          def run(pid):
+              url=base+'/ldg/wink/ssl/displayProduct.do?ccd=10201010&pid='+pid
+              p=fetch(url);t=p.get('text','')
+              head=re.search(r'冷蔵庫\s*\[本体\]冷蔵庫\s+(MR-[A-Z0-9-]+)',t)
+              if not head: head=re.search(r'(MR-[A-Z0-9-]+)\s+仕様表ダウンロード',t)
+              year=re.search(r'発売日\s*[：:]\s*(\d{4})年(\d{1,2})月(\d{1,2})日',t)
+              m=re.search(r'外形寸法\s*[：:]\s*高さ\s*([\d,]+)\s*[×xX]\s*幅\s*([\d,]+)\s*[×xX]\s*奥行\s*([\d,]+)',t)
+              w=re.search(r'質量\s*[：:]\s*([\d.]+)\s*kg',t,re.I)
+              l=re.search(r'定格内容積\s*[：:]\s*(\d+)\s*L',t,re.I)
+              e=re.search(r'消費電力\s*[：:]\s*(\d+)\s*kWh/年',t,re.I)
+              i=t.find('主な機能・仕様')
+              spec=fetch(base+'/ldg/wink/ssl/sp/displayProductSpec.do?ccd=10201010&hzKbn=6&pid='+pid+'&spid=')
+              st=spec.get('text','')
+              rec={'pid':pid,'url':url,'model':head.group(1) if head else None,'release':'-'.join(year.groups()) if year else None,'dims_hwd':[int(v.replace(',','')) for v in m.groups()] if m else None,'kg':float(w.group(1)) if w else None,'liters':int(l.group(1)) if l else None,'kwh_year':int(e.group(1)) if e else None,'snippet':t[max(0,i-300):i+800] if i>=0 else t[-1800:],'spec_url':spec['url'],'spec_text':st,'links':p.get('links',[]),'error':p.get('error')}
+              return rec
+          with cf.ThreadPoolExecutor(max_workers=6) as ex: rows=list(ex.map(run,dict.fromkeys(ids)))
+          Path('official-specs.json').write_text(json.dumps(rows,ensure_ascii=False))
+          for r in rows: print('FACT '+json.dumps({k:v for k,v in r.items() if k not in ('links','spec_text','snippet')},ensure_ascii=False))
+          print('SUMMARY '+json.dumps({'records':len(rows),'complete':sum(bool(r['model'] and r['release'] and r['dims_hwd'] and r['kg'] and r['liters']) for r in rows)},ensure_ascii=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mitsubishi-official-specs-supplement
+          path: official-specs.json
+          retention-days: 14
