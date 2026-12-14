@@ -1,0 +1,47 @@
+name: START570B official model-year and exact additional-model supplement
+on:
+  push:
+    branches: [qa-public-570-20261214]
+    paths: ['.github/workflows/start570b-panasonic.yml']
+permissions:
+  contents: read
+jobs:
+  official:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Read manufacturer model year list and exact manufacturer manual
+        run: |
+          python - <<'PY'
+          import urllib.request,json,re,unicodedata,subprocess
+          from html.parser import HTMLParser
+          from pathlib import Path
+          u='https://www.panasonic.com/jp/about/sustainability/environment/j-m/washingmachine_list.html'
+          def fetch(u):return urllib.request.urlopen(urllib.request.Request(u,headers={'User-Agent':'Mozilla/5.0'}),timeout=25).read()
+          class P(HTMLParser):
+              def __init__(self):super().__init__();self.r=None;self.c=None;self.rows=[]
+              def handle_starttag(self,t,a):
+                  if t=='tr':self.r=[]
+                  if t in ('td','th') and self.r is not None:self.c=[]
+              def handle_endtag(self,t):
+                  if t in ('td','th') and self.c is not None and self.r is not None:self.r.append(' '.join(unicodedata.normalize('NFKC',' '.join(self.c)).split()));self.c=None
+                  if t=='tr' and self.r is not None:self.rows.append(self.r);self.r=None
+              def handle_data(self,d):
+                  if self.c is not None:self.c.append(d)
+          p=P();p.feed(fetch(u).decode('utf8','replace'))
+          rows=[r for r in p.rows if any(re.search(r'NA-[A-Z0-9]+',v) for v in r) and any(re.search(r'202[1-6]年',v) for v in r)]
+          print('YEAR_ROWS '+json.dumps(rows,ensure_ascii=False))
+          pth=Path('manual.pdf');pth.write_bytes(fetch('https://www.edion.com/download/4550719169261.pdf'))
+          subprocess.run(['pdftotext','-layout','-f','20','-l','20',str(pth),'manual.txt'],check=True)
+          subprocess.run(['pdftoppm','-f','20','-l','20','-r','140','-png',str(pth),'manual-page'],check=True)
+          s=Path('manual.txt').read_text(); print('MANUAL '+json.dumps(s[:8000],ensure_ascii=False))
+          Path('year.json').write_text(json.dumps(rows,ensure_ascii=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: panasonic-washer-year-manual
+          path: |
+            year.json
+            manual.txt
+            manual-page-20.png
+          retention-days: 14
