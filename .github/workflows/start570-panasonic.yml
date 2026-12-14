@@ -1,0 +1,64 @@
+name: START570 Panasonic washer manufacturer specifications
+on:
+  push:
+    branches: [qa-public-570-20261214]
+    paths: ['.github/workflows/start570-panasonic.yml']
+permissions:
+  contents: read
+jobs:
+  official:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Collect exact manufacturer product tables
+        run: |
+          python - <<'PY'
+          import urllib.request, concurrent.futures as cf, json, re, unicodedata
+          from html.parser import HTMLParser
+          from pathlib import Path
+          models='NA-F10AHE6 NA-F8AKE6 NA-F9AKE6 NA-SJFA8K6 NA-F10AKE5 NA-F5BE5 NA-F8AKE5 NA-F9AKE5 NA-F10AKE4 NA-F5BE4 NA-F7B3 NA-F7PB3 NA-F8AKE4 NA-F9AKE4 NA-FA11K3 NA-FA12V3 NA-FA7H3 NA-F10AKE3 NA-F5B2 NA-F5BE3 NA-F6B2 NA-F7B2 NA-F7PB2 NA-F8AKE3 NA-F9AKE3 NA-FA10K2 NA-FA11K2 NA-FA12V2 NA-FA7H2 NA-FA8H2 NA-FA8K2 NA-FA9K2 NA-FW10K2 NA-SJFA8K2 NA-F10AKE1 NA-F5B1 NA-F5BE2 NA-F6B1 NA-F6PB1 NA-F7PB1 NA-F8AKE1 NA-F9AKE1 NA-FA10K1 NA-FA11K1 NA-FA12V1 NA-FA7H1 NA-FA8H1 NA-FA8K1 NA-FA9K1 NA-FW10K1 NA-FW12V1 NA-F10AH9J NA-F10WE9 NA-F10WK9J NA-F8AE9 NA-F9AE9 NA-FA100H9 NA-FA110K5 NA-FA120V5 NA-FA70H9 NA-FA80H9 NA-FA90H9 NA-FW100K9 NA-FW120V5 NA-FW80K9 NA-FW90K9 NA-JFA808 NA-SJFA808'.split()
+          def norm(s):return ' '.join(unicodedata.normalize('NFKC',s).split())
+          class P(HTMLParser):
+              def __init__(self):super().__init__();self.rows=[];self.row=None;self.cell=None;self.h1=[];self.h=False;self.title=[];self.t=False
+              def handle_starttag(self,t,a):
+                  if t=='tr':self.row=[]
+                  if t in ('td','th') and self.row is not None:self.cell=[]
+                  if t=='h1':self.h=True
+                  if t=='title':self.t=True
+              def handle_endtag(self,t):
+                  if t in ('td','th') and self.cell is not None and self.row is not None:self.row.append(norm(' '.join(self.cell)));self.cell=None
+                  if t=='tr' and self.row is not None:self.rows.append(self.row);self.row=None
+                  if t=='h1':self.h=False
+                  if t=='title':self.t=False
+              def handle_data(self,s):
+                  if self.cell is not None:self.cell.append(s)
+                  if self.h:self.h1.append(s)
+                  if self.t:self.title.append(s)
+          def get(url):
+              with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0'}),timeout=18) as r:
+                  p=P();p.feed(r.read(3000000).decode(r.headers.get_content_charset() or 'utf8','replace'));return p,r.url
+          def run(m):
+              attempts=[]
+              for u in ['https://panasonic.jp/wash/products/'+m+'/spec.html','https://panasonic.jp/wash/p-db/'+m+'_spec.html','https://panasonic.jp/wash/products/'+m+'.html']:
+                  try:
+                      p,final=get(u);heading=norm(' '.join(p.h1+p.title));rows=[r for r in p.rows if len(r)>1];attempts.append({'url':u,'final':final,'heading':heading,'rows':len(rows)})
+                      if not re.search(r'(?<![A-Z0-9-])'+re.escape(m)+r'(?![A-Z0-9-])',heading,re.I):continue
+                      if 'ドラム' in heading:continue
+                      def select(pattern):
+                          return [r for r in rows if re.search(pattern,' '.join(r[:-1]))]
+                      cap=select(r'洗濯[・･]?脱水容量|洗濯容量')
+                      mass=select(r'本体質量|製品質量')
+                      dims=select(r'外形寸法|本体寸法|総外形寸法')
+                      if cap and mass and dims:return {'m':m,'url':final,'heading':heading,'cap':cap,'mass':mass,'dims':dims,'rows':rows,'attempts':attempts}
+                  except Exception as e:attempts.append({'url':u,'error':str(e)[:140]})
+              return {'m':m,'attempts':attempts,'incomplete':True}
+          with cf.ThreadPoolExecutor(max_workers=8) as ex:rows=list(ex.map(run,models))
+          Path('official.json').write_text(json.dumps(rows,ensure_ascii=False))
+          for r in rows:print('FACT '+json.dumps(r,ensure_ascii=False))
+          print('TOTAL',len(rows),'FOUND',sum(not r.get('incomplete') for r in rows))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: panasonic-washer-official
+          path: official.json
+          retention-days: 14
