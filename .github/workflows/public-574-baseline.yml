@@ -1,0 +1,46 @@
+name: START574 current public baseline check
+on:
+  push:
+    branches: [qa-public-574-20261214]
+    paths: ['.github/workflows/public-574-baseline.yml']
+permissions:
+  contents: read
+jobs:
+  public:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - name: Read current public website only
+        run: |
+          python - <<'PY'
+          import urllib.request,urllib.error,xml.etree.ElementTree as ET,hashlib,json,concurrent.futures
+          from html.parser import HTMLParser
+          O='https://kitakyushu-kaden.jp'
+          paths=['/','/aircon','/yahatanishi-aircon','/refrigerator','/washing-machine','/drum-washing-machine','/television','/blu-ray-recorder','/models','/robots.txt','/sitemap.xml']
+          class P(HTMLParser):
+              def __init__(self):super().__init__();self.canonical=[];self.noindex=False
+              def handle_starttag(self,t,a):
+                  a=dict(a)
+                  if t=='link' and 'canonical' in a.get('rel','').split():self.canonical.append(a.get('href'))
+                  if t=='meta' and a.get('name','').lower() in ('robots','googlebot') and 'noindex' in a.get('content','').lower():self.noindex=True
+          def check(path):
+              try:
+                  req=urllib.request.Request(O+path,headers={'User-Agent':'KDC public verification','Accept-Encoding':'identity','Cache-Control':'no-cache'})
+                  with urllib.request.urlopen(req,timeout=20) as r:
+                      b=r.read();d={'path':path,'status':r.status,'url':r.url,'sha256':hashlib.sha256(b).hexdigest(),'server':r.headers.get('server'),'cf_cache':r.headers.get('cf-cache-status'),'x_robots':r.headers.get('x-robots-tag','')}
+                  if path=='/sitemap.xml':
+                      loc=[e.text for e in ET.fromstring(b).iter() if e.tag.rsplit('}',1)[-1]=='loc'];d.update(urls=len(loc),details=sum('/model/' in x for x in loc),duplicates=len(loc)-len(set(loc)))
+                  elif path=='/robots.txt':d['robots']=b.decode('utf8','replace')
+                  else:
+                      p=P();p.feed(b.decode('utf8','replace'));d.update(canonical=p.canonical,noindex=p.noindex)
+                  return d
+              except Exception as e:return {'path':path,'error':str(e)}
+          with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:R=list(ex.map(check,paths))
+          print('START574_PUBLIC '+json.dumps(R,ensure_ascii=False))
+          open('public-574.json','w').write(json.dumps(R,ensure_ascii=False,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: START574-public-baseline
+          path: public-574.json
+          retention-days: 14
