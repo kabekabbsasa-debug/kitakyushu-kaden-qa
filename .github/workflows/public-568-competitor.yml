@@ -1,0 +1,76 @@
+name: Public competitor content evidence - read only
+on:
+  push:
+    branches: [qa-public-568-20261214]
+    paths: ['.github/workflows/public-568-competitor.yml']
+permissions:
+  contents: read
+jobs:
+  evidence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - name: Read existing public competitor pages
+        run: |
+          python - <<'PY'
+          import concurrent.futures,json,re,urllib.request,html
+          from html.parser import HTMLParser
+          from pathlib import Path
+          targets={
+          'local_recycle':'https://recycle-yahata.com/',
+          'local_only1':'https://only1-japan.com/purchase/electronics.html',
+          'local_treasure':'https://kitakyu-kaitori.com/buy',
+          'local_almost':'https://www.urimasu-kaimasu.com/',
+          'max_yahatanishi':'https://www.kaden-max.com/60377/',
+          'max_aircon':'https://www.aircon-kaitori-max.com/room/',
+          'max_fridge':'https://www.kaden-max.com/kaden/refrigerator/',
+          'max_recorder':'https://www.kaden-max.com/kaden/recorder/',
+          'max_fridge_1':'https://www.kaden-max.com/value-list/160051/',
+          'max_fridge_2':'https://www.kaden-max.com/value-list/166419/',
+          'max_fridge_3':'https://www.kaden-max.com/value-list/166940/',
+          'max_fridge_4':'https://www.kaden-max.com/value-list/164880/',
+          'max_recorder_1':'https://www.kaden-max.com/value-list/163137/',
+          'local_kaitoriok':'https://kitakyushu.kaitoriok.com/denkaseihin_kaitori.html',
+          'local_rdu':'https://rdu.co.jp/kitakyusyu/kaden.html',
+          'local_koka':'https://koka-kaitori.co.jp/service/area/kitakyushu-yahatanishi/'}
+          class Parser(HTMLParser):
+              def __init__(self):
+                  super().__init__();self.skip=0;self.text=[];self.links=[];self.heading=[];self.h=None
+              def handle_starttag(self,tag,attrs):
+                  a=dict(attrs)
+                  if tag in ('script','style','noscript','template'):self.skip+=1
+                  if tag in ('h1','h2','h3'):self.h=[]
+                  if tag=='a':self.links.append(a.get('href',''))
+              def handle_endtag(self,tag):
+                  if tag in ('script','style','noscript','template'):self.skip=max(0,self.skip-1)
+                  if tag in ('h1','h2','h3') and self.h is not None:self.heading.append(' '.join(self.h));self.h=None
+              def handle_data(self,data):
+                  if self.skip:return
+                  t=' '.join(data.split())
+                  if t:self.text.append(t)
+                  if t and self.h is not None:self.h.append(t)
+          def run(row):
+              name,url=row
+              try:
+                  req=urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0 KDC public read-only research'})
+                  with urllib.request.urlopen(req,timeout=18) as r:
+                      raw=r.read(4000000); status=r.status; final=r.url; charset=r.headers.get_content_charset() or 'utf-8'
+                  p=Parser();p.feed(raw.decode(charset,errors='replace'))
+                  text=' '.join(p.text)
+                  challenge=bool(re.search(r'just a moment|verify you are human|checking your browser|人間であることを確認',text[:500],re.I))
+                  terms=['最大買取価格','平均買取相場','買取参考価格','買取実績','買取事例','取り外し','取外し','製造年','質量','重量','搬出','階段','固定ボルト','LINE','出張費','査定費','即日','店頭','リサイクル料金','一般廃棄物収集運搬','型番','冷蔵庫','洗濯機','ブルーレイ']
+                  evidence={}
+                  for t in terms:
+                      m=re.search(re.escape(t),text)
+                      if m:evidence[t]=text[max(0,m.start()-55):m.end()+95]
+                  return {'name':name,'url':url,'final':final,'http':status,'text_chars':len(text),'challenge':challenge,'headings':p.heading[:20],'evidence':evidence,'price_samples':re.findall(r'(?:最大買取価格|平均買取相場|買取価格)\s*[:：]?\s*[\d,]+\s*円',text)[:8],'tel_links':sum(u.startswith('tel:') for u in p.links),'line_links':sum('line.me' in u for u in p.links),'usable':status==200 and not challenge and len(text)>300}
+              except Exception as e:return {'name':name,'url':url,'usable':False,'error':str(e)[:200]}
+          with concurrent.futures.ThreadPoolExecutor(max_workers=5) as ex: rows=list(ex.map(run,targets.items()))
+          Path('competitor-evidence.json').write_text(json.dumps(rows,ensure_ascii=False,indent=2))
+          for x in rows:print('COMPETITOR '+json.dumps(x,ensure_ascii=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: public-competitor-evidence
+          path: competitor-evidence.json
+          retention-days: 14
