@@ -20,11 +20,23 @@ jobs:
           from pathlib import Path
           from html.parser import HTMLParser
           request=json.loads(Path('qa/second-release-request.json').read_text())
-          assert set(request)=={'request_id','origin','expected_urls','expected_details','expected_hashes','new_model_paths','excluded_paths'}
+          assert set(request)=={'request_id','origin','deployment_origin','expected_urls','expected_details','expected_hashes','new_model_paths','excluded_paths'}
+          assert re.fullmatch(r'https://[a-f0-9]{8,32}\.kitakyushu-kaden\.pages\.dev',request['deployment_origin'])
           assert request['origin']=='https://kitakyushu-kaden.jp'
           assert re.fullmatch('[A-Za-z0-9_-]{12,100}',request['request_id'])
           assert 100<=request['expected_urls']<=20000 and 1<=request['expected_details']<=request['expected_urls']
-          origin=request['origin']; hashes=request['expected_hashes']; new=request['new_model_paths']; excluded=request['excluded_paths']
+          origin=request['origin']; deployment=request['deployment_origin']; hashes=request['expected_hashes']; new=request['new_model_paths']; excluded=request['excluded_paths']
+          # Only the specific Cloudflare Insights injection observed on the custom domain
+          # may be removed. A different or additional change is a mismatch.
+          beacon=re.compile(rb'<script type="module" src="https://static\.cloudflareinsights\.com/beacon\.min\.js/[A-Za-z0-9]+" integrity="sha512-[^"]+" data-cf-beacon=\x27[^\x27]+\x27 crossorigin="anonymous"></script>')
+          def exact_or_beacon(b,expected):
+              if hashlib.sha256(b).hexdigest()==expected:return 'raw_exact'
+              matches=list(beacon.finditer(b))
+              if len(matches)!=1:return 'mismatch'
+              m=matches[0];start,end=m.span()
+              for candidate in [b[:start]+b[end:],b[:start]+b[end+1:] if b[end:end+1]==b'\n' else b]:
+                  if hashlib.sha256(candidate).hexdigest()==expected:return 'cf_beacon_only'
+              return 'mismatch'
           assert '/' in hashes and '/sitemap.xml' in hashes
           assert all(re.fullmatch('[a-f0-9]{64}',s) for s in hashes.values())
           assert all(re.fullmatch(r'/[A-Za-z0-9/_\-.]*',p) and not p.startswith('//') for p in [*hashes,*new,*excluded])
@@ -46,7 +58,16 @@ jobs:
               if p in excluded:
                   row['pass']=status==404;return row
               ok=status==200 and final==origin+p and 'noindex' not in robots.lower()
-              if p in hashes:row['exact_hash']=row['sha256']==hashes[p];ok=ok and row['exact_hash']
+              if p in hashes:
+                  expected=hashes[p];row['body_match']=exact_or_beacon(b,expected)
+                  row['exact_hash']=row['sha256']==expected
+                  ok=ok and row['body_match']!='mismatch'
+                  try:
+                      rq=urllib.request.Request(deployment+p,headers={'User-Agent':'KDC public read-only verification','Cache-Control':'no-cache','Accept-Encoding':'identity'})
+                      with urllib.request.urlopen(rq,timeout=20) as dr:
+                          row['deployment_exact']=dr.status==200 and dr.url==deployment+p and hashlib.sha256(dr.read()).hexdigest()==expected
+                  except Exception as e:row['deployment_exact']=False;row['deployment_error']=str(e)
+                  ok=ok and row['deployment_exact']
               if p in new:
                   d=Doc();d.feed(b.decode('utf8','replace'));row.update({'canonical':d.canon,'noindex':d.noindex});ok=ok and d.canon==[origin+p] and not d.noindex
               if p=='/sitemap.xml':
