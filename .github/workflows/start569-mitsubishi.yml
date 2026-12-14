@@ -1,0 +1,74 @@
+name: Mitsubishi refrigerator official product evidence
+on:
+  push:
+    branches: [qa-public-569-20261214]
+    paths: ['.github/workflows/start569-mitsubishi.yml']
+permissions:
+  contents: read
+jobs:
+  evidence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Read manufacturer pages only
+        run: |
+          python - <<'PY'
+          import concurrent.futures as cf, urllib.request, urllib.parse as u, re, json, html, time
+          from pathlib import Path
+          from html.parser import HTMLParser
+          base='https://www.mitsubishielectric.co.jp'
+          models='MR-BD46N MR-C33N MR-C37N MR-CX27N MR-CX33N MR-CX37N MR-JM49N MR-JM54N MR-JW50N MR-JW55N MR-MD45N MR-MZ49N MR-MZ54N MR-MZ60N MR-N40N MR-P14N MR-PX17N MR-PX20N MR-WXD47LN MR-WXD70N MR-WZ50N MR-WZ55N MR-WZ61N MR-CX27M-H MR-CX27M-W MR-CX30M-H MR-P15M MR-P17M MR-WZ61M MR-WZ61M-H MR-WZ61M-W MR-MZ60K MR-MZ60M MR-MZ60M-H MR-MZ60M-W MR-WZ55K MR-WZ55K-C MR-WZ55K-H MR-WZ55K-W MR-WZ61K MR-WZ55J MR-WZ55J-C MR-WZ55J-W MR-WZ55J-XT MR-MZ54M MR-MZ49M MR-MD45M MR-WZ55M MR-WZ50M MR-WXD70M MR-WXD47LM MR-BD46M MR-MZ54K MR-MZ49K MR-MD45K MR-WZ50K MR-WXD70K MR-WXD47LK MR-BD46K MR-MZ60J MR-MZ54J MR-MZ49J MR-WZ61J MR-WZ50J MR-WXD70J MR-WXD47LJ MR-MZ60H MR-MZ54H MR-WZ61H MR-WZ55H MR-MXD57G MR-MXD50G MR-WXD70G MR-WXD60G MR-WXD52G'.split()
+          class P(HTMLParser):
+              def __init__(self):super().__init__();self.text=[];self.links=[];self.href=None;self.a=[];self.skip=0
+              def handle_starttag(self,t,attrs):
+                  a=dict(attrs)
+                  if t in ('style','script'):self.skip+=1
+                  if t=='a':self.href=a.get('href','');self.a=[]
+              def handle_endtag(self,t):
+                  if t in ('style','script'):self.skip=max(0,self.skip-1)
+                  if t=='a' and self.href is not None:self.links.append([self.href,' '.join(self.a)]);self.href=None
+              def handle_data(self,d):
+                  if self.skip:return
+                  s=' '.join(d.split())
+                  if s:self.text.append(s)
+                  if s and self.href is not None:self.a.append(s)
+          def fetch(url):
+              try:
+                  req=urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0'})
+                  with urllib.request.urlopen(req,timeout=14) as r:
+                      raw=r.read(2500000); final=r.url; charset=r.headers.get_content_charset() or 'utf-8'
+                  p=P();p.feed(raw.decode(charset,errors='replace'))
+                  return dict(url=url,final=final,text=' '.join(p.text),links=p.links)
+              except Exception as e:return dict(url=url,error=str(e))
+          seeds=[base+'/ldg/wink/sp/listProduct.do?ccd=102010',base+'/ldg/wink/ssl/searchProduct.do?ccd=102010&contentsList=2&fanaFlg=0&mcid=TORISETSU%23ccd&oldProductFlg=1&releaseFrom=&releaseTo=&searchType=pName&showAllFlg=false',base+'/home/reizouko/product/index.html']
+          seeds += [base+'/ldg/wink/ssl/searchProduct.do?'+u.urlencode(dict(ccd='102010',oldProductFlg='1',releaseFrom=str(y),releaseTo=str(y),searchType='pName',showAllFlg='false')) for y in range(2021,2027)]
+          seeds += [base+'/ldg/wink/ssl/searchProduct.do?'+u.urlencode(dict(pName=m,searchType='pName',oldProductFlg='1')) for m in models]
+          with cf.ThreadPoolExecutor(max_workers=6) as ex: pages=list(ex.map(fetch,seeds))
+          hits={}
+          for p in pages:
+              for href,label in p.get('links',[]):
+                  link=u.urljoin(p.get('final',p['url']),href)
+                  if 'displayProduct.do' not in link or 'mitsubishielectric.co.jp' not in link:continue
+                  match=re.search(r'\bMR-[A-Z0-9]+(?:-[A-Z0-9]+)?\b',label,re.I)
+                  if match:
+                      model=match.group().upper();hits.setdefault(model,link)
+          # Official known exact product links independently identified; never infer specifications.
+          hits.update({'MR-BD46N-W':base+'/ldg/wink/ssl/displayProduct.do?pid=357263','MR-C37N-W':base+'/ldg/wink/ssl/displayProduct.do?pid=369101','MR-C33N-W':base+'/ldg/wink/ssl/displayProduct.do?pid=369107','MR-WZ61M-H':base+'/ldg/wink/ssl/displayProduct.do?pid=337603','MR-CX27M-H':base+'/ldg/wink/ssl/displayProduct.do?pid=354344'})
+          selected={m:v for m,v in hits.items() if m in models or any(m.startswith(x+'-') for x in models)}
+          urls=sorted(set(selected.values()))
+          with cf.ThreadPoolExecutor(max_workers=6) as ex: details=list(ex.map(fetch,urls))
+          official_pages=[base+'/home/reizouko/product/'+m.lower()+'/spec/' for m in models if m.count('-')==1]
+          with cf.ThreadPoolExecutor(max_workers=6) as ex: specs=list(ex.map(fetch,official_pages))
+          out={'models':models,'seeds':[dict(url=p['url'],final=p.get('final'),error=p.get('error'),text_sample=p.get('text','')[:350],links=[x for x in p.get('links',[]) if 'displayProduct.do' in x[0]][:100]) for p in pages],'selected':selected,'details':details,'specs':specs}
+          Path('official-evidence.json').write_text(json.dumps(out,ensure_ascii=False))
+          print('SUMMARY',json.dumps({'models':len(models),'discovered':len(hits),'selected':len(selected),'details':len(details),'detail_ok':sum('error' not in x for x in details),'spec_ok':sum('error' not in x for x in specs)},ensure_ascii=False))
+          for p in details:
+              t=p.get('text',''); i=t.find('主な機能・仕様');print('DETAIL',json.dumps({'url':p['url'],'text':t[max(0,i-250):i+550] if i>=0 else t[:500],'error':p.get('error')},ensure_ascii=False))
+          for p in specs:
+              if 'error' not in p: print('SPEC',json.dumps({'url':p['url'],'text':p['text'][:350]},ensure_ascii=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mitsubishi-refrigerator-evidence
+          path: official-evidence.json
+          retention-days: 14
