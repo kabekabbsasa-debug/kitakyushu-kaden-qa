@@ -1,4 +1,4 @@
-name: Public Daikin AN71YFP specification source
+name: Public Daikin 2021 F model dimensional catalog
 on:
   push:
     branches: [daikin-manual-563-20261214]
@@ -13,31 +13,28 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Read public manufacturer specification PDF
+      - name: Read referenced public catalog pages 39 and 40
         shell: bash
         run: |
           set -euo pipefail
           python -m pip install --quiet pymupdf requests
           python - <<'PY'
-          import fitz,requests,json,hashlib,re
+          import fitz,requests,json,hashlib
           from pathlib import Path
-          url='https://ec.daikinaircon.com/ecatalog/CR20341BXX/images/CR20341BXX056.pdf'
-          r=requests.get(url,timeout=35,headers={'User-Agent':'Mozilla/5.0'})
-          r.raise_for_status()
-          assert r.content.startswith(b'%PDF')
-          doc=fitz.open(stream=r.content,filetype='pdf')
           rows=[]
-          for i,p in enumerate(doc):
-              txt=p.get_text()
-              if 'AN71YFP' not in txt.replace(' ','').replace('\n',''): continue
-              words=[{'x':round(w[0],2),'y':round(w[1],2),'v':w[4]} for w in p.get_text('words')]
-              rows.append({'page':i+1,'words':words,'tables':[t.extract() for t in p.find_tables().tables]})
-          assert rows,'Exact model not found in manufacturer PDF'
-          Path('daikin-source.json').write_text(json.dumps({'url':url,'sha256':hashlib.sha256(r.content).hexdigest(),'pages':rows},ensure_ascii=False))
-          print('exact model source pages',len(rows))
+          for n in [39,40]:
+              url=f'https://ec.daikinaircon.com/ecatalog/CR20341BXX/images/CR20341BXX{n:03d}.pdf'
+              r=requests.get(url,timeout=35,headers={'User-Agent':'Mozilla/5.0'})
+              r.raise_for_status()
+              assert r.content.startswith(b'%PDF')
+              doc=fitz.open(stream=r.content,filetype='pdf')
+              for i,p in enumerate(doc):
+                  text=p.get_text()
+                  rows.append({'catalogPage':n,'url':url,'sha256':hashlib.sha256(r.content).hexdigest(),'words':[{'x':round(w[0],2),'y':round(w[1],2),'v':w[4]} for w in p.get_text('words')],'tables':[t.extract() for t in p.find_tables().tables]})
+          Path('daikin-dimensions.json').write_text(json.dumps(rows,ensure_ascii=False))
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: daikin-an71yfp-source
-          path: daikin-source.json
+          name: daikin-an71yfp-dimensions
+          path: daikin-dimensions.json
           retention-days: 3
