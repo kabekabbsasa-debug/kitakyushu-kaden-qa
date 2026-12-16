@@ -1,0 +1,51 @@
+name: START605 official microwave specifications
+on:
+  push:
+    branches: [qa-public-577-20261216]
+    paths: ['.github/workflows/start605.yml']
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - run: |
+          pip -q install requests beautifulsoup4 pymupdf
+          mkdir -p /tmp/605
+          python - <<'PY'
+          import requests,bs4,json,pathlib,concurrent.futures,hashlib,urllib.parse as U,re,fitz
+          O=pathlib.Path('/tmp/605')
+          h='MRO-F18D MRO-F6E MRO-S23D MRO-S7E MRO-S8E MRO-W1E MRO-WEE6 MRO-F6D MRO-S7D MRO-S8D MRO-W1D MRO-WDE5 MRT-F100 MRO-F6C MRO-HE4C MRO-S23YC MRO-S7C MRO-S8C MRO-W1C MRO-WCE4 HMR-MF22A MRO-F5B MRO-F5BE3 MRO-F6B MRO-HE3B MRO-S7B MRO-S8B MRO-W10B MRO-W1B MRO-WBE3 HMR-FT19A MRO-F5AE2 MRO-F6A MRO-JT231 MRO-JT232 MRO-S7A MRO-S8A MRO-W10A MRO-W1A MRO-WAE2 MRO-F5E9Y MRO-F5Y MRO-S7Z MRO-S8Z MRO-W10Z MRO-W1Z MRO-WE9Z'.split()
+          i='IMB-FD2002 IMB-FD2204 MO-F1601 PMO-F1602-B PMO-F1602-W PMO-F1812-W IMB-F2001-B MO-F2404-W PMG-F188-B PMG-F188-W PMG-T179-B PMG-T179-W PMO-F2404-B IMB-F2202-B IMB-F2202-W IMGY-T172-B KMB-F186-W KMO-F1810-B MO-FS3001-B MO-T1605-W MS-F3001-B MS-F3002-B MS-F3003-B IMB-RT17-H IMB-RT17-R IMB-RT17-WC MO-F1808-CW MO-F1808-HA MO-F1809-CW MO-F1809-HA MO-FS2601-B'.split()
+          a='JM-17F JM-17H JM-17J JM-17K JM-FH17A JM-FH18D JM-FH18G JM-FH18H JM-FH18J JM-FHR20A JM-FV16A JM-FVH25A JM-KNFVH25A JM-M22A JM-MH17A JM-MH17B JM-NFVH18A JM-SNFVH24A JM-V16D JM-V16E JM-V16G JM-WFH20A JM-WFVH20A JM-WFVH26A'.split()
+          def get(u):
+              try:
+                  r=requests.get(u,timeout=16,headers={'User-Agent':'Mozilla/5.0'});r.raise_for_status();b=r.content;sha=hashlib.sha256(b).hexdigest()
+                  if b.startswith(b'%PDF'):
+                      doc=fitz.open(stream=b,filetype='pdf');return {'requested':u,'url':r.url,'sha256':sha,'pages':[{'page':j+1,'text':p.get_text(sort=True)} for j,p in enumerate(doc) if j==0 or ('質量' in p.get_text() or '重量' in p.get_text()) and ('寸法' in p.get_text() or '容量' in p.get_text())]}
+                  s=bs4.BeautifulSoup(b,'html.parser')
+                  return {'requested':u,'url':r.url,'sha256':sha,'title':s.title.get_text(' ',strip=True) if s.title else '', 'text':s.get_text('\n',strip=True)[:220000],'tables':[[[c.get_text(' ',strip=True) for c in x.find_all(['th','td'],recursive=False)] for x in t.select('tr')] for t in s.select('table')],'links':[[x.get_text(' ',strip=True),U.urljoin(r.url,x['href'])] for x in s.select('a[href]')],'rows':[{'text':x.get_text(' ',strip=True),'links':[[y.get_text(' ',strip=True),U.urljoin(r.url,y['href'])] for y in x.select('a[href]')]} for x in s.select('tr,li') if x.select('a[href]')]}
+              except Exception as e:return {'requested':u,'url':u,'error':str(e)}
+          urls=['https://kadenfan.hitachi.co.jp/range/lineup/'+m.lower()+'/spec.html' for m in h]+['https://kadenfan.hitachi.co.jp/support/range/item/'+m+'/manual.html' for m in h]+['https://www.haier.com/jp/kitchen/'+m.lower()+'.shtml' for m in a]+['https://www.irisohyama.co.jp/products/manual/9?page='+str(j) for j in range(1,9)]+['https://www.irisohyama.co.jp/products/electrical-appliances/cooking-appliances/microwave-microwave-oven/','https://www.irisohyama.co.jp/products/electrical-appliances/cooking-appliances/microwave-microwave-oven/single-function-range/timeper-microwave-20/','https://kadenfan.hitachi.co.jp/range/full/','https://kadenfan.hitachi.co.jp/range/list/','https://www.haier.com/jp/kitchen/']
+          with concurrent.futures.ThreadPoolExecutor(max_workers=12) as ex:D=list(ex.map(get,urls))
+          follow=[]
+          for d in D:
+              if 'irisohyama.co.jp/products/manual/9?' in d['requested']:
+                  for row in d.get('rows',[]):
+                      if any(m in row['text'] for m in i):
+                          follow += [u for t,u in row['links'] if '.pdf' in u.lower()]
+                  follow += [u for t,u in d.get('links',[]) if any(m in t for m in i) and '.pdf' in u.lower()]
+              if 'hitachi.co.jp/support/range/item/' in d['requested']:
+                  follow += [u for t,u in d.get('links',[]) if '.pdf' in u.lower() and ('取扱説明書' in t or '取扱い説明書' in t)]
+          follow=list(dict.fromkeys(follow))[:110]
+          with concurrent.futures.ThreadPoolExecutor(max_workers=10) as ex:M=list(ex.map(get,follow))
+          (O/'specs.json').write_text(json.dumps(D,ensure_ascii=False));(O/'manuals.json').write_text(json.dumps(M,ensure_ascii=False))
+          print('RESULT',len(D),sum('error' not in d for d in D),len(M),sum('pages' in d for d in M))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: START605-microwave
+          path: /tmp/605/
+          retention-days: 14
