@@ -1,0 +1,45 @@
+name: START577 Toshiba official washer sources
+on:
+  push:
+    branches: [qa-public-577-20261216]
+    paths: ['.github/workflows/start577-toshiba.yml']
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - run: |
+          pip install beautifulsoup4 requests --quiet
+          mkdir -p /tmp/evidence577
+          python - <<'PY'
+          import requests,concurrent.futures,bs4,json,re,pathlib
+          models='AW-12VP3 AW-10VP3 AW-8VM3 AW-12VP2 AW-10VP2 AW-8VM2 AW-10VH1 AW-9VH1 AW-8VM1 AW-700J6 AW-TS85DHB6 AW-8DPB6Y AW-10DPBE6 AW-10DPB6Y AW-10DPBE5 AW-700J5 AW-JW10TCS AW-7GME4 AW-10DPE4 AW-700J4 AW-850DZ4 AW-9DP3 AW-8DP3 AW-10DPE3 AW-12DP3 AW-10DP3 AW-10DP3BK AW-9DH3 AW-8DH3 AW-TS85DH3 AW-7DH3 AW-10GM3 AW-700Z2 AW-700J2 AW-7GM2 AW-6GA2 AW-5GA2 AW-7GME2 AW-45GA2 AW-12DP2 AW-10DP2 AW-10DPE2 AW-10DP2BK AW-7DH2 AW-6DH2 AW-9DH2 AW-8DH2 AW-8DH2BK AW-7GM1 AW-6GM1 AW-5GA1 AW-7GME1 AW-7GM1BK AW-TS85DH1 AW-10DP1 AW-10DP1BK AW-10DPE1 AW-12DP1 AW-9DH1 AW-8DH1 AW-8DH1BK AW-7DH1 AW-6DH1'.split()
+          out=pathlib.Path('/tmp/evidence577');base='https://www.toshiba-lifestyle.com/jp/laundries/'
+          def get(u):
+              r=requests.get(u,timeout=20,headers={'User-Agent':'Mozilla/5.0 (compatible; product specification research)'});return r
+          def check(m):
+              u=base+m.lower()+'/spec/'
+              try:
+                  r=get(u);s=bs4.BeautifulSoup(r.content,'html.parser');tables=[]
+                  for t in s.find_all('table'):
+                      rows=[[' '.join(c.stripped_strings) for c in tr.find_all(['th','td'],recursive=False)] for tr in t.find_all('tr')]
+                      if rows:tables.append(rows)
+                  return {'model':m,'url':r.url,'status':r.status_code,'title':s.title.get_text(strip=True) if s.title else '', 'tables':tables,'text':s.get_text('\n',strip=True)[:22000] if r.status_code==200 else ''}
+              except Exception as e:return {'model':m,'url':u,'error':str(e)}
+          with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:R=list(ex.map(check,models))
+          (out/'specs.json').write_text(json.dumps(R,ensure_ascii=False,indent=2))
+          print('SPEC_RESULTS',json.dumps([{'m':r['model'],'status':r.get('status'),'tables':len(r.get('tables',[])),'title':r.get('title')} for r in R],ensure_ascii=False))
+          urls=['https://www.toshiba-lifestyle.com/jp/support/discontinued_product/laundries/','https://www.toshiba-living.jp/search_category_list.php?C=3&S=2&m%5B0%5D=1&q%5B0%5D=AW&sc2=140','https://www.toshiba-living.jp/search_category_list.php?C=1&I=350&S=2&sc2=141','https://www.toshiba-living.jp/search_category_list.php?C=2&I=100&S=2&m%5B0%5D=1&q%5B0%5D=AW&sc2=141']
+          for i,u in enumerate(urls):
+              try:
+                  r=get(u);s=bs4.BeautifulSoup(r.content,'html.parser')
+                  (out/('index'+str(i)+'.json')).write_text(json.dumps({'url':r.url,'status':r.status_code,'text':s.get_text('\n',strip=True),'links':[[a.get_text(' ',strip=True),a.get('href')] for a in s.find_all('a',href=True)]},ensure_ascii=False))
+              except Exception as e:print('INDEX_ERR',i,str(e))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: START577-official-toshiba-washer
+          path: /tmp/evidence577/
+          retention-days: 14
