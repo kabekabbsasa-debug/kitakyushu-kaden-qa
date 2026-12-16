@@ -1,0 +1,75 @@
+name: START592 actual support manual index and retailer variant supplement
+on:
+  push:
+    branches: [qa-public-577-20261216]
+    paths: ['.github/workflows/start592-support.yml']
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - run: |
+          pip -q install requests beautifulsoup4 pymupdf
+          mkdir -p /tmp/592
+          python - <<'PY'
+          import requests,bs4,re,json,pathlib,concurrent.futures,urllib.parse as U,hashlib,fitz
+          O=pathlib.Path('/tmp/592')
+          def get(u):
+              try:
+                  r=requests.get(u,timeout=15,headers={'User-Agent':'Mozilla/5.0'});r.raise_for_status()
+                  if r.content.startswith(b'%PDF'):
+                      d=fitz.open(stream=r.content,filetype='pdf')
+                      pages=[]
+                      for i,p in enumerate(d):
+                          t=p.get_text(sort=True)
+                          if i==0 or ('質量' in t or '重量' in t) and ('寸法' in t or 'mm' in t):
+                              pages.append({'page':i+1,'text':t})
+                      return {'url':r.url,'sha256':hashlib.sha256(r.content).hexdigest(),'pages':pages}
+                  s=bs4.BeautifulSoup(r.content,'html.parser')
+                  return {'url':r.url,'sha256':hashlib.sha256(r.content).hexdigest(),'title':s.title.get_text(' ',strip=True) if s.title else '', 'text':s.get_text(' ',strip=True)[:100000],'rows':[[c.get_text(' ',strip=True) for c in a.find_all(['th','td'],recursive=False)] for a in s.select('tr')],'links':[[a.get_text(' ',strip=True),U.urljoin(r.url,a['href'])] for a in s.select('a[href]')]}
+              except Exception as e:return {'url':u,'error':str(e)}
+          T='JR046ML01 MR130ML01 JR138ML01 JR118ML01 JR117ML01SV JR112ML01 JR090ML01 JR087HM01 JR200ML01 JW70WP01 JW06MD01WW JW60KS01 HR-G36E4W HR-DC480KS HR-DC45E5W HR-D29E5W HR-D26E5W HR-K260KW HR-K260KB HR-K230KW HR-K230KB HR-GC36E5W HR-D140KB HR-K350LW HR-K350LS HR-K280LW HR-K280LS HR-K25L-S HR-D1701S HR-D1701WL HR-D16SKS HR-D16NJ1W AQW-V10RBK AQW-V9E4 AQW-V9RBK AQW-V8RBK AQW-V7E4 AQW-P7RJ AQW-S7E4 AQW-S7RBK AQW-KS6R AQW-S6RBK AQW-S5E4 AQW-S5RBK AQW-G5RJ'.split()
+          A='https://aqua-has.com'
+          idx=[A+'/support/laundry/wa_001/',A+'/support/laundry/wa_002/',A+'/support/material/','https://maxzen.jp/support/download/','https://www.hisense.co.jp/search-manual/result.php?type=category&word='+U.quote('冷蔵庫'),'https://www.hisense.co.jp/support/jmoss/','https://www.edion.com/detail.html?p_cd=00083532795','https://used.sofmap.com/r/item/2133070419453','https://used.sofmap.com/r/item/2133070607102','https://www.sofmap.com/product_list_parts.aspx?dispcnt=24&gid=001110020&is_page=&order_by=MAKER_ASC&pno=5&product_type=ALL']
+          with concurrent.futures.ThreadPoolExecutor(max_workers=12) as ex:I=list(ex.map(get,idx))
+          support={}
+          for x in I[:3]:
+              for t,u in x.get('links',[]):
+                  for m in re.findall(r'AQW-[A-Z0-9]+',t.upper()):
+                      if '/support/laundry_s/' in u or '.pdf' in u:support.setdefault(m,[]).append(u)
+          manual='https://aqua-has.com/wp-content/uploads/'
+          manualurls={'AQW-V10RBK':'2024/06/AQW-V10RBK_V9RBK_V8RBK_manual.pdf','AQW-V9RBK':'2024/06/AQW-V10RBK_V9RBK_V8RBK_manual.pdf','AQW-V8RBK':'2024/06/AQW-V10RBK_V9RBK_V8RBK_manual.pdf','AQW-V7E4':'2024/06/AQW-V7E4_manual.pdf','AQW-V9E4':'2024/06/AQW-V9E4_manual.pdf'}
+          for m in ['AQW-P7RJ','AQW-S7RBK','AQW-S6RBK','AQW-KS6R','AQW-G5RJ','AQW-S7E4','AQW-S5E4','AQW-S5RBK']:manualurls[m]='2024/11/'+m+'_manual.pdf'
+          for m,u in manualurls.items():support.setdefault(m,[]).insert(0,manual+u)
+          # new exact model discoveries from official support pages only
+          extra=[m for m in support if m not in T][:55]
+          models=T+extra
+          def one(m):
+              urls=support.get(m,[])[:3]
+              if m.startswith('HR-'):
+                  urls+=['https://www.hisense.co.jp/search-manual/result.php?type=model&word='+U.quote(m)]
+                  for x in I[4:6]:
+                      for t,u in x.get('links',[]):
+                          if m in t and '.pdf' in u.lower():urls.append(u)
+              elif m.startswith(('JR','MR','JW')):
+                  for t,u in I[3].get('links',[]):
+                      if m in t.replace(' ','').upper() and '.pdf' in u.lower():urls.append(u)
+              S=[get(u) for u in list(dict.fromkeys(urls))[:4]]
+              nxt=[]
+              for x in S:
+                  for t,u in x.get('links',[]):
+                      if '.pdf' in u.lower() and (m.replace('-','').lower() in u.replace('-','').lower() or m in t.upper() or '取扱説明書' in t):nxt.append(u)
+              S.extend(get(u) for u in list(dict.fromkeys(nxt))[:2] if u not in urls)
+              return {'model':m,'sources':S}
+          with concurrent.futures.ThreadPoolExecutor(max_workers=12) as ex:R=list(ex.map(one,models))
+          for n,v in [('indexes',I),('records',R),('inventory',support)]: (O/(n+'.json')).write_text(json.dumps(v,ensure_ascii=False))
+          print('RESULT',len(R),'successful_any',sum(any('error' not in s for s in r['sources']) for r in R),'manual',sum(any(s.get('pages') for s in r['sources']) for r in R),'discoveries',len(extra),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: START592-support-evidence
+          path: /tmp/592/
+          retention-days: 14
