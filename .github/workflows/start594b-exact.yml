@@ -1,0 +1,47 @@
+name: START594B exact supplementary release dates and manuals
+on:
+  push:
+    branches: [qa-public-577-20261216]
+    paths: ['.github/workflows/start594b-exact.yml']
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - run: |
+          pip -q install requests beautifulsoup4 pymupdf
+          mkdir -p /tmp/594b
+          python - <<'PY'
+          import requests,bs4,re,json,pathlib,concurrent.futures,urllib.parse as U,hashlib,fitz
+          O=pathlib.Path('/tmp/594b')
+          def get(u):
+              try:
+                  r=requests.get(u,timeout=12,headers={'User-Agent':'Mozilla/5.0'});r.raise_for_status()
+                  if r.content.startswith(b'%PDF'):
+                      d=fitz.open(stream=r.content,filetype='pdf');pages=[]
+                      for i,p in enumerate(d):
+                          t=p.get_text(sort=True)
+                          if i==0 or ('質量' in t or '重量' in t) and ('寸法' in t or 'mm' in t):
+                              pages.append({'page':i+1,'text':t[:25000]})
+                      return {'url':r.url,'sha256':hashlib.sha256(r.content).hexdigest(),'pages':pages}
+                  s=bs4.BeautifulSoup(r.content,'html.parser')
+                  return {'url':r.url,'sha256':hashlib.sha256(r.content).hexdigest(),'title':s.title.get_text(' ',strip=True) if s.title else '', 'text':s.get_text('\n',strip=True)[:150000],'rows':[[c.get_text(' ',strip=True) for c in a.find_all(['th','td'],recursive=False)] for a in s.select('tr')],'links':[[a.get_text(' ',strip=True),U.urljoin(r.url,a['href'])] for a in s.select('a[href]')]}
+              except Exception as e:return {'url':u,'error':str(e)}
+          urls=['https://prtimes.jp/main/html/rd/p/'+f'{i:09d}'+'.000020472.html' for i in [82,100,129,135,172,181,182]]
+          urls+=['https://www.haier.com/jp/refrigerators/jr-sy15arjr-sy15al.shtml','https://www.haier.com/jp/refrigerators/jr-nf305arjr-nf305al.shtml','https://kakaku.com/item/J0000042818/','https://kakaku.com/item/K0001386859/','https://kakaku.com/item/J0000028966/','https://kakaku.com/item/J0000022280/','https://www.biccamera.com/bc/item/3813464/','https://www.biccamera.com/bc/item/6986224/']
+          urls+=['https://prtimes.jp/main/html/rd/p/000000771.000082557.html','https://www.yamada-denkiweb.com/site/wevent/brand/y-select/instructions.html','https://item.rakuten.co.jp/yamada-denki/3104570011/','https://item.rakuten.co.jp/yamada-denki/3104568018/','https://www.ecsite.tbls.toshiba.co.jp/shopping/show_electric_product?product_code=YD4580417930900']
+          urls+=['https://cache.ymall.jp/image/ymdweb/pc/common/pdf/y-select/201/'+m+'.pdf' for m in ['YRZC09MK_C09MW','YRZC09MW_C09MK','YRZF15MK_F15MW','YRZF17M','YRZF36MW','YRZF36MK','YRZF36MW_F36MK','YRZC09LK','YRZF15LW','YRZF36K','YWMT45G1_T50G1_T60G1_T70G1','YWMT45H1_T50H1_T60H1_T70H1','YWMTV90K_TV100K','YWMTV90L']]
+          urls+=['https://www.nitori-net.jp/ec/product/'+m+'/' for m in ['2113400054783','2113400056480','2113400056251','2113400062658','2113400062665','2113400001541','2113400001534','2113400051300','2113400051317']]
+          urls+=['https://www.nitori-net.jp/ec/cat/Appliance/KitchenApplianceRefriger/1/','https://www.nitori-net.jp/ec/cat/Appliance/LifeApplianceWashingmachine/1/']
+          with concurrent.futures.ThreadPoolExecutor(max_workers=14) as ex:R=list(ex.map(get,urls))
+          (O/'facts.json').write_text(json.dumps(R,ensure_ascii=False))
+          print('RESULT',len(R),sum('error' not in s for s in R),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: START594B-exact-evidence
+          path: /tmp/594b/
+          retention-days: 14
