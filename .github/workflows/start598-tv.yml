@@ -1,0 +1,42 @@
+name: START598 official TV specifications
+on:
+  push:
+    branches: [qa-public-577-20261216]
+    paths: ['.github/workflows/start598-tv.yml']
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - run: |
+          pip -q install requests beautifulsoup4
+          mkdir -p /tmp/598
+          python - <<'PY'
+          import requests,bs4,re,json,pathlib,concurrent.futures,hashlib,urllib.parse as U
+          O=pathlib.Path('/tmp/598')
+          def get(u):
+              try:
+                  r=requests.get(u,timeout=12,headers={'User-Agent':'Mozilla/5.0'});r.raise_for_status()
+                  s=bs4.BeautifulSoup(r.content,'html.parser')
+                  return {'url':r.url,'sha256':hashlib.sha256(r.content).hexdigest(),'title':s.title.get_text(' ',strip=True) if s.title else '', 'text':s.get_text('\n',strip=True)[:120000],'tables':[[[c.get_text(' ',strip=True) for c in a.find_all(['th','td'],recursive=False)] for a in t.select('tr')] for t in s.select('table')],'links':[[a.get_text(' ',strip=True),U.urljoin(r.url,a['href'])] for a in s.select('a[href]')]}
+              except Exception as e:return {'url':u,'error':str(e)}
+          sony='K-XR90M2 K-XR80M2 K-XR70M2 K-XR53 KJ-X83L KJ-X81L K-XR50 XRJ-A95L XRJ-A80L XRJ-X95L XRJ-X90L KJ-X85L KJ-X80L KJ-X75WL KJ-X80K KJ-X80WK KJ-X85K XRJ-A90K XRJ-A80K XRJ-A95K XRJ-X90K XRJ-X95K KJ-X80J KJ-X85J XRJ-X90J XRJ-A80J XRJ-A90J XRJ-X95J'.split()
+          regza='x9900r x8900r z990r z970r z875r z870r z770r z670r m550r z970n z770n z670n z870n m550n m550m m550l z570l z740xs x9400s x8900k z670k m550k z570k z970m v35n x9900n x9900l x8900l z770l z670l x9900m z870m e350m x8900n zx1s zx2s z890s z770s x770s e770s m550s x990s z990s'.split()
+          urls=['https://www.sony.jp/bravia/products/'+s+'/spec.html' for s in sony]+['https://www.sony.jp/bravia/products/archive/'+s+'/spec.html' for s in sony]+['https://www.regza.com/tv/lineup/'+s+'/spec' for s in regza]+['https://www.regza.com/tv/lineup','https://www.sony.jp/bravia/compare/','https://www.sony.jp/bravia/lineup/']
+          with concurrent.futures.ThreadPoolExecutor(max_workers=12) as e: D=list(e.map(get,urls))
+          (O/'specs.json').write_text(json.dumps(D,ensure_ascii=False))
+          for d in D:
+              if 'error' in d:continue
+              if not d['tables']:continue
+              rows=[r for t in d['tables'] for r in t if r and re.search('外形寸法|質量|画面サイズ|型番|形名|パネル|画素数|機種名',r[0])]
+              if rows:print('SPEC',json.dumps({'u':d['url'],'h':d['sha256'],'t':d['title'],'r':rows},ensure_ascii=False),flush=True)
+          print('RESULT',len(D),sum('error' not in d for d in D),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: START598-tv-official
+          path: /tmp/598/
+          retention-days: 14
