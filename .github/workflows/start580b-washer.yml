@@ -1,0 +1,51 @@
+name: START580B official capacity and release crosscheck
+on:
+  push:
+    branches: [qa-public-577-20261216]
+    paths: ['.github/workflows/start580b-washer.yml']
+permissions:
+  contents: read
+jobs:
+  facts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - run: |
+          pip install requests beautifulsoup4 --quiet
+          mkdir -p /tmp/580b
+          python - <<'PY'
+          import requests,bs4,concurrent.futures,json,re,pathlib,urllib.parse,unicodedata
+          O=pathlib.Path('/tmp/580b')
+          S='TW-137XH6 TW-137XM6 TW-137XP6 TW-127XH3 TW-127XP3 TW-127XP2 TW-137XE6 TW-84GS5 TW-127XE5 TW-84GS4 TW-127XE4 TW-127XM3 TW-127XH2 TW-127XM2 TW-127XH1 TW-127XP1 TW-95GM1'.split()
+          def get(u):
+              r=requests.get(u,timeout=16,headers={'User-Agent':'Mozilla/5.0'});r.raise_for_status();return r,bs4.BeautifulSoup(r.content,'html.parser')
+          def one(m):
+              urls=['https://www.toshiba-lifestyle.com/jp/laundries/'+m.lower()+'/','https://www.toshiba-lifestyle.com/jp/laundries/'+m.lower()+'l/'];result={'series':m,'sources':[]}
+              for u in urls:
+                  try:
+                      r,s=get(u)
+                      title=s.title.get_text(' ',strip=True) if s.title else ''; headings=[x.get_text(' ',strip=True) for x in s.select('h1,h2')]
+                      lines=list(s.stripped_strings)
+                      v={'url':r.url,'title':title,'headings':headings[:10],'facts':[l for l in lines[:250] if re.search('洗濯・脱水|洗濯～乾燥|乾燥容量|発売|kg|記載内容',l)][:60]}
+                      result['sources'].append(v)
+                      if m in title and any('kg' in l for l in v['facts']):break
+                  except Exception as e:result['sources'].append({'url':u,'error':str(e)})
+              return result
+          with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:R=list(ex.map(one,S))
+          (O/'toshiba-overview.json').write_text(json.dumps(R,ensure_ascii=False))
+          def index(u):
+              try:
+                  r,s=get(u);links=[[a.get_text(' ',strip=True),urllib.parse.urljoin(r.url,a['href'])] for a in s.select('a[href]')];rows=[[' '.join(c.stripped_strings) for c in tr.select('th,td')] for tr in s.select('tr')]
+                  return {'url':r.url,'rows':rows,'links':[[t,l] for t,l in links if re.search(r'TW-|AQW-|ドラム',t)]}
+              except Exception as e:return {'url':u,'error':str(e)}
+          U=['https://www.toshiba-lifestyle.com/jp/iolife/app/models-list/','https://www.toshiba-lifestyle.com/jp/laundries/lineup/','https://aqua-has.com/laundry/','https://aqua-has.com/support/material/','https://aqua-has.com/support/catalog/']
+          with concurrent.futures.ThreadPoolExecutor(max_workers=5) as ex:Q=list(ex.map(index,U))
+          (O/'indexes.json').write_text(json.dumps(Q,ensure_ascii=False))
+          print('RESULT',len(R),len(Q))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: START580B-capacity-evidence
+          path: /tmp/580b/
+          retention-days: 14
