@@ -1,0 +1,42 @@
+name: START580D exact Aqua secondary specification rows
+on:
+  push:
+    branches: [qa-public-577-20261216]
+    paths: ['.github/workflows/start580d-aqua.yml']
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - run: |
+          pip install requests beautifulsoup4 --quiet
+          mkdir -p /tmp/580d
+          python - <<'PY'
+          import requests,bs4,re,json,pathlib,concurrent.futures,unicodedata
+          models=['sd12a','sd8a','d8a','dx12b','dm10b','dh12b','dh8b','d8b']
+          def one(slug):
+              out={'slug':slug}
+              for u in ['https://aqua-has.com/laundry/'+slug+'/','https://aqua-has.com/product/'+slug+'/']:
+                  try:
+                      q=requests.get(u,timeout=18,headers={'User-Agent':'Mozilla/5.0'});q.raise_for_status();s=bs4.BeautifulSoup(q.content,'html.parser');title=s.title.get_text(' ',strip=True)
+                      if 'AQW-'+slug.upper() not in title:continue
+                      facts={}
+                      for n in s.find_all(string=lambda t:t and re.fullmatch(r'\s*(総外形寸法.*|本体質量|容量|標準使用水量.*|定格消費電力.*|消費電力量.*|運転音.*|設置可能防水.*|標準コース.*)\s*',t)):
+                          for p in list(n.parents)[:5]:
+                              t=p.get_text(' ',strip=True)
+                              if len(t)<=250 and len(t)>len(n.strip()) and re.search(r'\d',t[len(n.strip()):]):facts[n.strip()]=t;break
+                      if '本体質量' in facts:
+                          return {**out,'url':q.url,'title':title,'facts':facts}
+                  except Exception as e:out['error']=str(e)
+              return out
+          with concurrent.futures.ThreadPoolExecutor(max_workers=5) as ex:r=list(ex.map(one,models))
+          pathlib.Path('/tmp/580d/facts.json').write_text(json.dumps(r,ensure_ascii=False))
+          print([(x['slug'],len(x.get('facts',{}))) for x in r])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: START580D-aqua-fact-rows
+          path: /tmp/580d/
+          retention-days: 14
