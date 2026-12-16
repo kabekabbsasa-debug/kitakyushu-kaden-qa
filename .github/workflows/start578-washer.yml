@@ -1,0 +1,75 @@
+name: START578 100-model Sharp and AQUA official product research
+on:
+  push:
+    branches: [qa-public-577-20261216]
+    paths: ['.github/workflows/start578-washer.yml']
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - run: |
+          python -m pip install requests beautifulsoup4 pymupdf --quiet
+          mkdir -p /tmp/578
+          python - <<'PY'
+          import requests,bs4,concurrent.futures,re,json,pathlib,urllib.parse,hashlib,fitz
+          out=pathlib.Path('/tmp/578')
+          sharp='ES-GV10L ES-PT11L ES-SV8L ES-SW10L ES-SW11L ES-TX8L ES-GE7J ES-GV10J ES-GV7J ES-GV8J ES-GV9J ES-PW11J ES-PW8J ES-SW10J ES-SW11J ES-TX6J ES-TX8J ES-GE5H ES-GE6H ES-GE7H ES-GV10H ES-GV7H ES-GV8H ES-GV9H ES-PT10H ES-PW11H ES-PW8H ES-SW11H ES-TX6H ES-TX8H ES-GE7G ES-GV10G ES-GV7G ES-GV8G ES-GV9G ES-GW11G ES-PT10G ES-PW11G ES-PW8G ES-TX6G ES-TX8G ES-GE6G ES-GE5G ES-PW11F ES-PT10F ES-PX8F ES-TX8F ES-TX5F ES-GW11F ES-GV10F ES-GV9F ES-GV8F ES-GV7F ES-GE7F ES-GE6F ES-GE5F ES-GE4F'.split()
+          aqua='AQW-P7B AQW-S5B AQW-S6B AQW-S7B AQW-V10B AQW-V7B AQW-V8B AQW-V9B AQW-VB16B AQW-VP10B AQW-VP12B AQW-VP14B AQW-VP8B AQW-VP9B AQW-P7A AQW-S4A AQW-S5A AQW-S6A AQW-S7A AQW-V10A AQW-V7A AQW-V8A AQW-V9A AQW-VB16A AQW-VP12A AQW-VP14A AQW-VP10A AQW-VP9A AQW-VP8A AQW-V10R AQW-V9R AQW-V8R AQW-V7R AQW-VX14A AQW-VX10A AQW-VX8A'.split()
+          def get(u):
+              r=requests.get(u,timeout=18,headers={'User-Agent':'Mozilla/5.0 (compatible; product specification research)'})
+              return r
+          def index(u):
+              try:
+                  r=get(u); s=bs4.BeautifulSoup(r.content,'html.parser')
+                  return {'url':r.url,'status':r.status_code,'links':[[a.get_text(' ',strip=True),urllib.parse.urljoin(r.url,a['href'])] for a in s.select('a[href]')]}
+              except Exception as e:return {'url':u,'error':str(e)}
+          urls=['https://jp.sharp/support/washer/spec/index.html','https://jp.sharp/support/washer/download.html','https://jp.sharp/sentaku/','https://aqua-has.com/support/material/','https://aqua-has.com/support/laundry/','https://aqua-has.com/laundry/','https://aqua-has.com/support/catalog/']
+          with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:idx=list(ex.map(index,urls))
+          (out/'indexes.json').write_text(json.dumps(idx,ensure_ascii=False))
+          # Extend official exact-model discovery. Keep proposed candidates separate from requested targets.
+          discovered={'sharp':sorted(set(re.findall(r'\bES-[A-Z0-9]+\b',' '.join(a for x in idx[:3] for a,b in x.get('links',[]))))),'aqua':sorted(set(re.findall(r'\bAQW-[A-Z0-9]+\b',' '.join(a for x in idx[3:] for a,b in x.get('links',[])))))}
+          (out/'discovered.json').write_text(json.dumps(discovered,ensure_ascii=False))
+          def extract(u,m):
+              r=get(u);s=bs4.BeautifulSoup(r.content,'html.parser')
+              tables=[]
+              for t in s.select('table'):
+                  rows=[[' '.join(c.stripped_strings) for c in tr.find_all(['th','td'],recursive=False)] for tr in t.find_all('tr')]
+                  if rows:tables.append(rows)
+              dls=[[' '.join(d.stripped_strings) for d in dl.find_all(['dt','dd'])] for dl in s.select('dl')]
+              links=[[a.get_text(' ',strip=True),urllib.parse.urljoin(r.url,a['href'])] for a in s.select('a[href]') if '.pdf' in a['href'].lower()]
+              # Preserve only model identity, factual table rows and relevant factual lines.
+              lines=[l for l in s.stripped_strings if re.search(r'容量|寸法|質量|重量|発売|kg|mm|標準使用水量|消費電力|運転音|防水パン|本体幅|洗濯・脱水',l)]
+              return {'url':r.url,'status':r.status_code,'title':s.title.get_text(' ',strip=True) if s.title else '', 'h1':[h.get_text(' ',strip=True) for h in s.select('h1')], 'tables':tables,'dls':dls,'facts':lines[:300],'pdf_links':links}
+          def one(t):
+              brand,m=t;slug=m.lower().replace('-','')
+              if brand=='sharp':urls=['https://jp.sharp/sentaku/products/'+slug+'/spec/']
+              else:
+                  slug=m[4:].lower();urls=['https://aqua-has.com/laundry/'+slug+'/','https://aqua-has.com/product/'+slug+'/']
+              res={'brand':brand,'model':m,'sources':[]}
+              for u in urls:
+                  try:
+                      d=extract(u,m);res['sources'].append(d)
+                      if d['status']==200 and (d['tables'] or len(d['facts'])>10) and m in (d['title']+' '.join(d['h1'])):break
+                  except Exception as e:res['sources'].append({'url':u,'error':str(e)})
+              return res
+          # Include nearby new exact official models from links when clearly a vertical-washer series.
+          extra=[]
+          for m in discovered['sharp']:
+              if m not in sharp and re.fullmatch(r'ES-(?:GE|GV|PT|PW|SW|SV|TX|GW|PX)\d+[KLM]',m):extra.append(('sharp',m))
+          for m in discovered['aqua']:
+              if m not in aqua and re.fullmatch(r'AQW-(?:S|P|V|VB|VP|VX)\d+[AB]',m):extra.append(('aqua',m))
+          targets=[('sharp',m) for m in sharp]+[('aqua',m) for m in aqua]+extra
+          print('TARGETS',len(targets),'discovered',extra,flush=True)
+          with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:R=list(ex.map(one,targets))
+          (out/'specs.json').write_text(json.dumps(R,ensure_ascii=False))
+          print('SOURCE_RESULTS',[(r['model'],[(s.get('status'),len(s.get('tables',[]))) for s in r['sources']]) for r in R],flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: START578-official-washer-specs
+          path: /tmp/578/
+          retention-days: 14
