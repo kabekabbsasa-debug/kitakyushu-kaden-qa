@@ -19,7 +19,6 @@ jobs:
           path: /tmp/base
       - run: |
           pip install requests beautifulsoup4 pymupdf --quiet
-          if ! command -v pdftotext >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils; fi
           mkdir -p /tmp/579b
           python - <<'PY'
           import requests,bs4,concurrent.futures,re,json,pathlib,urllib.parse,hashlib,fitz,subprocess,tempfile,unicodedata
@@ -45,8 +44,11 @@ jobs:
                   r=get(u);b=r.content;assert b.startswith(b'%PDF');d=fitz.open(stream=b,filetype='pdf')
                   with tempfile.TemporaryDirectory() as td:
                       p=pathlib.Path(td)/'a.pdf';p.write_bytes(b)
-                      c=subprocess.run(['pdftotext','-layout',str(p),'-'],capture_output=True,timeout=30)
-                      pages=c.stdout.decode('utf8','replace').split('\f') if c.returncode==0 else [p.get_text(sort=True) for p in d]
+                      pages=[p.get_text(sort=True) for p in d]
+                      try:
+                          c=subprocess.run(['pdftotext','-layout',str(p),'-'],capture_output=True,timeout=30)
+                          if c.returncode==0:pages=c.stdout.decode('utf8','replace').split('\f')
+                      except (OSError,subprocess.TimeoutExpired):pass
                   out=[]
                   for i,t in enumerate(pages):
                       t=norm(t)
