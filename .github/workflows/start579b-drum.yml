@@ -1,0 +1,91 @@
+name: START579B supplemental drum specification evidence
+on:
+  push:
+    branches: [qa-public-577-20261216]
+    paths: ['.github/workflows/start579b-drum.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: START579-official-drum-specs
+          run-id: 49713178885
+          github-token: ${{ github.token }}
+          path: /tmp/base
+      - run: |
+          pip install requests beautifulsoup4 pymupdf --quiet
+          mkdir -p /tmp/579b
+          python - <<'PY'
+          import requests,bs4,concurrent.futures,re,json,pathlib,urllib.parse,hashlib,fitz,subprocess,tempfile,unicodedata
+          O=pathlib.Path('/tmp/579b'); A=json.loads(pathlib.Path('/tmp/base/specs.json').read_text());I=json.loads(pathlib.Path('/tmp/base/indexes.json').read_text())
+          def get(u):
+              r=requests.get(u,timeout=40,headers={'User-Agent':'Mozilla/5.0'});r.raise_for_status();return r
+          def norm(s):return unicodedata.normalize('NFKC',s)
+          pairs={}
+          for x in A:
+              if x['brand']=='hitachi':
+                  links=[u for s in x['sources'] for t,u in s.get('links',[]) if '取扱説明書' in t and '.pdf' in u]
+                  if links:pairs[x['model']]=links[0]
+          sharp=next(x for x in I if x['brand']=='sharp' and x['rows'])
+          sm={}
+          for row in sharp['rows'][1:]:
+              if row[0]=='発売年度':break
+              if not re.match(r'202[1-6]年',row[0]):continue
+              for m in re.findall(r'ES-[A-Z0-9]+',row[-1]):
+                  url=next((u for t,u in sharp['links'] if t.strip()==m and '.pdf' in u),None)
+                  if url:sm[m]={'year':int(row[0][:4]),'url':url}
+          def pdf(u):
+              try:
+                  r=get(u);b=r.content;assert b.startswith(b'%PDF');d=fitz.open(stream=b,filetype='pdf')
+                  with tempfile.TemporaryDirectory() as td:
+                      p=pathlib.Path(td)/'a.pdf';p.write_bytes(b)
+                      c=subprocess.run(['pdftotext','-layout',str(p),'-'],capture_output=True,timeout=30)
+                      pages=c.stdout.decode('utf8','replace').split('\f') if c.returncode==0 else [p.get_text(sort=True) for p in d]
+                  out=[]
+                  for i,t in enumerate(pages):
+                      t=norm(t)
+                      if re.search(r'質\s*量',t) and re.search(r'寸\s*法',t) and re.search(r'容\s*量',t):
+                          out.append({'page':i+1,'text':t[:18000]})
+                  return {'url':u,'sha256':hashlib.sha256(b).hexdigest(),'cover':norm(d[0].get_text())[:2200],'pages':out}
+              except Exception as e:return {'url':u,'error':str(e)}
+          urls=sorted(set(pairs.values())|{x['url'] for x in sm.values()})
+          with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:D=list(ex.map(pdf,urls))
+          (O/'manuals.json').write_text(json.dumps({'hitachi':pairs,'sharp':sm,'docs':D},ensure_ascii=False))
+          # Exact Panasonic model-year list, expand explicitly listed L/R pairs and retrieve official specs for newly identified models.
+          py={}
+          for row in I[0]['rows']:
+              if len(row)<4 or not re.match(r'202[1-6]',row[0]):continue
+              m=norm(row[3]).replace(' ','')
+              if not re.match(r'NA-(?:LX|VG|SD|SLX)',m):continue
+              if m.endswith('L/R'):
+                  for v in [m[:-2],m[:-3]+'R']:py[v]=int(row[0][:4])
+              else:py[m]=int(row[0][:4])
+          extra=set(py)|{'NA-LX113AL','NA-LX125AL','NA-LX125AR','NA-LX127AL','NA-LX127AR','NA-LX129AL','NA-LX129AR','NA-VG2800L','NA-VG2800R','NA-VG780L','NA-VG780R','NA-SLX12AL','NA-SLX12AR','NA-SLX12BR'}
+          existing={x['model'] for x in A if x['brand']=='panasonic' and any(s.get('rows') for s in x['sources'])}
+          def model(m):
+              u='https://panasonic.jp/wash/products/'+m+'/spec.html'
+              try:
+                  r=get(u);s=bs4.BeautifulSoup(r.content,'html.parser');rows=[]
+                  for tr in s.select('table tr'):
+                      a=[' '.join(c.stripped_strings) for c in tr.find_all(['th','td'],recursive=False)]
+                      if a:rows.append(a)
+                  return {'model':m,'url':r.url,'title':s.title.get_text(' ',strip=True),'rows':rows}
+              except Exception as e:return {'model':m,'url':u,'error':str(e)}
+          with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:P=list(ex.map(model,sorted(extra-existing)))
+          (O/'panasonic.json').write_text(json.dumps({'years':py,'rows':P},ensure_ascii=False))
+          # Official comparison page is used to verify 2026 Sharp models not present in historical spec index.
+          r=get('https://jp.sharp/sentaku/compare/');s=bs4.BeautifulSoup(r.content,'html.parser')
+          (O/'sharp-compare.json').write_text(json.dumps({'url':r.url,'text':s.get_text(' ',strip=True),'links':[[a.get_text(' ',strip=True),urllib.parse.urljoin(r.url,a['href'])] for a in s.select('a[href]')]},ensure_ascii=False))
+          print('PDF',len(urls),'spec pages',sum(bool(x.get('pages')) for x in D),'panasonic supplementary',len(P),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: START579B-supplement
+          path: /tmp/579b/
+          retention-days: 14
