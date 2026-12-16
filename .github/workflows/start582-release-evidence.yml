@@ -1,0 +1,63 @@
+name: START582 official release date and remaining washer recovery
+on:
+  push:
+    branches: [qa-public-577-20261216]
+    paths: ['.github/workflows/start582-release-evidence.yml']
+permissions:
+  contents: read
+jobs:
+  official:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - run: |
+          pip install requests beautifulsoup4 -q
+          mkdir -p /tmp/582
+          python - <<'PY'
+          import requests,bs4,re,concurrent.futures,json,pathlib,urllib.parse
+          O=pathlib.Path('/tmp/582')
+          H='HW-T60E5K HW-T55F HW-T45F HW-KD80L HW-KD75L HW-K70XL-W HW-K70L HW-K70J HW-K60J HW-K60B HW-K55L HW-K55E HW-K45L HW-K45E HW-G75C HW-G55XE5W HW-G55NJ1 HW-G55EK HW-G55E4K HW-G55E2K HW-E5504 HW-E4504 HW-DG80XH HW-DG80J HW-DG80C HW-DG80BK1 HW-DG75C HW-DG10A HW-DG100XH HW-DG1001 HW-55E4W HW-55E2W HW-G55BK1 HW-T55D HW-T55C HW-T45D HW-T45C HW-KD100S HW-K70XL-B HW-K60XL-B HW-K55B HW-K45B HW-G75A HW-G70XL-B HW-G60A HW-G55XL-B HW-G55B-W HW-DG80B HW-DG80A HW-DG75A HW-DG80BK2'.split()
+          A='AQW-P7P AQW-S7P AQW-S6P AQW-S5P AQW-S4P AQW-P7R AQW-S6R AQW-S5R AQW-S4B AQW-V10RBK AQW-V9E4 AQW-V9RBK AQW-V8RBK AQW-V7E4 AQW-P7RJ AQW-S7E4 AQW-S7RBK AQW-KS6R AQW-S6RBK AQW-S5E4 AQW-S5RBK AQW-G5RJ'.split()
+          def get(u):
+              r=requests.get(u,timeout=18,headers={'User-Agent':'Mozilla/5.0'});r.raise_for_status();return r,bs4.BeautifulSoup(r.content,'html.parser')
+          def news(u):
+              try:
+                  r,s=get(u)
+                  rows=[]
+                  for a in s.select('a[href]'):
+                      h=urllib.parse.urljoin(r.url,a['href'])
+                      if '/news/detail.php' in h and '洗濯' in a.parent.get_text(' ',strip=True): rows.append(h)
+                      elif 'aqua-has.com' in h and ('/news/' in h or '/release/' in h) and '洗濯' in a.parent.get_text(' ',strip=True):rows.append(h)
+                  return {'url':r.url,'links':sorted(set(rows))}
+              except Exception as e:return {'url':u,'error':str(e)}
+          U=['https://www.hisense.co.jp/news/?news_category_id=1','https://www.hisense.co.jp/news/index.php?news_category_id=1']+['https://www.hisense.co.jp/news/index.php?news_category_id=1&year='+str(y) for y in range(2021,2027)]+['https://aqua-has.com/news/']
+          with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:I=list(ex.map(news,U))
+          urls=sorted(set(x for v in I for x in v.get('links',[]))|{'https://www.hisense.co.jp/news/detail.php?id=55&news_category_id=1','https://www.hisense.co.jp/news/detail.php?id=76&news_category_id=1'})
+          def article(u):
+              try:
+                  r,s=get(u);t=s.get_text(' ',strip=True);m=[m for m in H+A if re.search(r'(?<![A-Z0-9-])'+re.escape(m)+r'(?![A-Z0-9-])',t)]
+                  # Factual context around launch/date and exact model only
+                  facts=[]
+                  for x in m:
+                      for hit in list(re.finditer(re.escape(x),t))[:3]:
+                          facts.append(t[max(0,hit.start()-150):hit.end()+160])
+                  return {'url':r.url,'title':s.title.get_text(' ',strip=True) if s.title else '', 'models':m,'date_strings':re.findall(r'20\d\d[年./-]\s*\d{1,2}[月./-]\s*\d{1,2}日?',t)[:20],'facts':facts}
+              except Exception as e:return {'url':u,'error':str(e)}
+          with concurrent.futures.ThreadPoolExecutor(max_workers=5) as ex:R=list(ex.map(article,urls[:130]))
+          O.joinpath('news.json').write_text(json.dumps({'indexes':I,'articles':R},ensure_ascii=False))
+          # Official FAQ: exact model specification rows, not inferred variant equivalence.
+          V=['https://service.hisense.co.jp/faq/11058','https://faq.hisense.co.jp/faq/show/11063?category_id=2&site_domain=hisense','https://faq.hisense.co.jp/faq/show/11064?category_id=2&site_domain=hisense','https://service.hisense.co.jp/faq/5815']
+          def faq(u):
+              try:
+                  r,s=get(u);return {'url':r.url,'title':s.title.get_text(' ',strip=True),'rows':[[' '.join(c.stripped_strings) for c in tr.find_all(['th','td'],recursive=False)] for tr in s.select('tr')], 'text':s.get_text(' ',strip=True)[:40000],'links':[[a.get_text(' ',strip=True),urllib.parse.urljoin(r.url,a['href'])] for a in s.select('a[href]') if 'HW-' in a.get_text()]}
+              except Exception as e:return {'url':u,'error':str(e)}
+          with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:F=list(ex.map(faq,V))
+          O.joinpath('faq.json').write_text(json.dumps(F,ensure_ascii=False))
+          print('NEWS',len(R),'matching models',sorted({m for x in R for m in x.get('models',[])}),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: START582-release-evidence
+          path: /tmp/582/
+          retention-days: 14
