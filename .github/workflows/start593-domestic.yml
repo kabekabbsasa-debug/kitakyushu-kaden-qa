@@ -1,0 +1,59 @@
+name: START593 domestic official model inventory and specifications
+on:
+  push:
+    branches: [qa-public-577-20261216]
+    paths: ['.github/workflows/start593-domestic.yml']
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - run: |
+          pip -q install requests beautifulsoup4
+          mkdir -p /tmp/593
+          python - <<'PY'
+          import requests,bs4,re,json,pathlib,concurrent.futures,urllib.parse as U,hashlib
+          O=pathlib.Path('/tmp/593')
+          def get(u):
+              try:
+                  r=requests.get(u,timeout=15,headers={'User-Agent':'Mozilla/5.0'});r.raise_for_status()
+                  s=bs4.BeautifulSoup(r.content,'html.parser')
+                  return {'url':r.url,'sha256':hashlib.sha256(r.content).hexdigest(),'title':s.title.get_text(' ',strip=True) if s.title else '', 'text':s.get_text('\n',strip=True)[:180000],'rows':[[c.get_text(' ',strip=True) for c in a.find_all(['th','td'],recursive=False)] for a in s.select('tr')],'links':[[a.get_text(' ',strip=True),U.urljoin(r.url,a['href'])] for a in s.select('a[href]')]}
+              except Exception as e:return {'url':u,'error':str(e)}
+          urls=[]
+          for code in ['MjAzMg','NTE2Nw','NTE2MQ','NTE3OQ']:
+              urls+=['https://panasonic.jp/support/products.html?category_uid='+code+'%3D%3D&narrowing_down=all']
+          urls+=['https://panasonic.jp/wash/comparison.html','https://panasonic.jp/reizo/','https://panasonic.jp/wash/','https://www.panasonic.com/jp/about/sustainability/environment/j-m/washingmachine_list.html','https://www.panasonic.com/jp/about/sustainability/environment/j-m/refrigerator_list.html','https://panasonic.jp/wash/p-db/NA-F10AHE6.html']
+          urls+=['https://kadenfan.hitachi.co.jp/support/'+c+'/item/'+n+'.html' for c,ns in [('rei',['discon','001','002','003','004']),('wash',['discon','001','002','003'])] for n in ns]
+          urls+=['https://www.toshiba-lifestyle.com/jp/'+p+'/' for p in ['refrigerators','laundries','support/discontinued_product/refrigerators','support/discontinued_product/laundries']]
+          urls+=['https://jp.sharp/'+p+'/' for p in ['reizo/lineup','reizo/products/eol','sentaku/lineup','sentaku/products/eol']]
+          urls+=['https://www.mitsubishielectric.co.jp/home/reizouko/product/','https://www.mitsubishielectric.co.jp/ldg/wink/sp/listProduct.do?ccd=10201010']
+          urls+=['https://www.irisohyama.co.jp/products/manual/'+str(c)+'?page='+str(i) for c,n in [(65,14),(70,8)] for i in range(1,n+1)]
+          with concurrent.futures.ThreadPoolExecutor(max_workers=14) as ex:I=list(ex.map(get,urls))
+          (O/'indexes.json').write_text(json.dumps(I,ensure_ascii=False))
+          # official public index product links, no private site inventory sent.
+          C={}
+          pat=r'(?:NA|NR|BW|NW|BD|R|GR|AW|TW|SJ|ES|MR|IRSN|IRSD|IAW|ITW|HDK|FLK|CDK)-[A-Z0-9][A-Z0-9-]{2,}'
+          for x in I:
+              for t,u in x.get('links',[]):
+                  ms=re.findall(pat,t.upper())
+                  if not ms:continue
+                  if not re.search(r'/products?/|/p-db/|/item/|/detail|/support/|/manual/',u):continue
+                  if not any(d in u for d in ['panasonic.jp','kadenfan.hitachi.co.jp','toshiba-lifestyle.com','jp.sharp','mitsubishielectric.co.jp','irisohyama.co.jp']):continue
+                  if u.endswith('.pdf'):continue
+                  for m in ms:C.setdefault(m,{'model':m,'url':u,'index':x['url'],'label':t})
+          # newest first as displayed by manufacturer; independently cap document acquisition.
+          recs=list(C.values())[:110]
+          with concurrent.futures.ThreadPoolExecutor(max_workers=14) as ex:R=list(ex.map(get,[r['url'] for r in recs]))
+          (O/'inventory.json').write_text(json.dumps(list(C.values()),ensure_ascii=False))
+          (O/'records.json').write_text(json.dumps([{**r,'source':s} for r,s in zip(recs,R)],ensure_ascii=False))
+          print('RESULT indexes',len(I),'ok',sum('error' not in x for x in I),'inventory',len(C),'documents',len(R),'ok',sum('error' not in x for x in R),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: START593-domestic-official
+          path: /tmp/593/
+          retention-days: 14
