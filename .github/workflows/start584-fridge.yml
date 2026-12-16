@@ -1,0 +1,78 @@
+name: START584 remaining refrigerator exact source batch
+on:
+  push:
+    branches: [qa-public-577-20261216]
+    paths: ['.github/workflows/start584-fridge.yml']
+permissions:
+  contents: read
+jobs:
+  official:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - run: |
+          pip install requests beautifulsoup4 pymupdf -q
+          mkdir -p /tmp/584
+          python - <<'PY'
+          import requests,bs4,re,json,pathlib,concurrent.futures,urllib.parse,fitz,hashlib,unicodedata
+          O=pathlib.Path('/tmp/584')
+          T={'iris':'IRSN-SBS46A-B IRSD-14B-B IRSD-14B-W IRSN-18A-W IRSN-FX43A-B IRSN-FX43A-W IRSN-SX43A-B IRSD-17A-B IRSD-17A-W IRSN-IC30B-WP IRSN-32B-B IRSN-32B-S IRSN-IC30A-W IRSN-30A-B IRSN-30A-W'.split(),'hisense':'HR-FH505S HR-D260KW HR-DC450KB HR-DC450KW HR-DCH450KK HR-DCH450KW HR-GC360KB HR-GC360KW HR-G260HW HR-B12HW HR-B91HW HR-G280HBR'.split(),'haier':'JR-LF51A JR-LFX50A JR-MV20A JR-CVM33A JR-CVM38A JR-G41A JR-GX47B JR-LX45A JR-SX21BL JR-SX21BR JR-12A JR-9A JR-CV29C JR-CV34C JR-CVM34C JR-CV29B JR-CV34B JR-CVM34B JR-M20A JR-27B JR-NF262B JR-NF326B JR-M36A JR-M28AR JR-M28AL JR-NF468B JR-NF121A'.split()}
+          def get(u):
+              r=requests.get(u,timeout=15,headers={'User-Agent':'Mozilla/5.0'});r.raise_for_status();return r
+          def parse(u):
+              r=get(u);s=bs4.BeautifulSoup(r.content,'html.parser')
+              rows=[]
+              for tr in s.select('tr'):
+                  v=[' '.join(c.stripped_strings) for c in tr.find_all(['th','td'],recursive=False)]
+                  if v:rows.append(v)
+              dl=[]
+              for dt in s.select('dt'):
+                  dd=dt.find_next_sibling('dd')
+                  if dd:dl.append([dt.get_text(' ',strip=True),dd.get_text(' ',strip=True)])
+              facts={}
+              for n in s.find_all(string=lambda t:t and re.search(r'^\s*(?:定格内容積|全定格内容積|総容量|容量|本体質量|製品質量|質量|重量|外形寸法|総外形寸法|本体寸法|年間消費電力量|冷蔵室|冷凍室|野菜室|発売日|発売時期)',t)):
+                  if len(n.strip())>65:continue
+                  for p in list(n.parents)[:4]:
+                      t=p.get_text(' ',strip=True)
+                      if len(t)<=220 and len(t)>len(n.strip()) and re.search(r'\d',t[len(n.strip()):]):facts[n.strip()]=t;break
+              links=[[a.get_text(' ',strip=True),urllib.parse.urljoin(r.url,a['href'])] for a in s.select('a[href]')]
+              return {'url':r.url,'title':s.title.get_text(' ',strip=True) if s.title else '', 'h1':[h.get_text(' ',strip=True) for h in s.select('h1')],'rows':rows,'dl':dl,'facts':facts,'links':links}
+          indexes=[('haier','https://www.haier.com/jp/refrigerators/'),('hisense','https://www.hisense.co.jp/refrigerator/'),('iris','https://www.irisohyama.co.jp/products/manual/65'),('iris','https://www.irisohyama.co.jp/products/manual/67'),('iris','https://www.irisohyama.co.jp/products/manual/69')]
+          def ix(t):
+              b,u=t
+              try:return {'brand':b,**parse(u)}
+              except Exception as e:return {'brand':b,'url':u,'error':str(e)}
+          with concurrent.futures.ThreadPoolExecutor(max_workers=5) as ex:I=list(ex.map(ix,indexes))
+          O.joinpath('index.json').write_text(json.dumps(I,ensure_ascii=False))
+          more=[]
+          for x in I:
+              b=x['brand']
+              if b=='iris':continue
+              pat=r'JR-[A-Z0-9]+' if b=='haier' else r'HR-[A-Z0-9]+'
+              for t,u in x.get('links',[]):
+                  for m in re.findall(pat,t.upper()):
+                      if m not in T[b]:more.append((b,m))
+          more=sorted(set(more))[:50]
+          def one(t):
+              b,m=t;slug=m.lower();v={'brand':b,'model':m,'sources':[]}
+              if b=='haier':urls=['https://www.haier.com/jp/refrigerators/'+slug+'.shtml']
+              elif b=='hisense':urls=['https://www.hisense.co.jp/refrigerator/'+slug+'/','https://www.hisense.co.jp/refrigerator/'+slug+'/d1.php']
+              else:urls=['https://www.irisplaza.co.jp/index.php?KB=SEARCH&key='+urllib.parse.quote(m)]
+              links=[u for x in I if x['brand']==b for t,u in x.get('links',[]) if m==t.strip() and '.pdf' not in u.lower()]
+              for u in list(dict.fromkeys(links+urls))[:3]:
+                  try:
+                      s=parse(u);s['links']=[x for x in s['links'] if '.pdf' in x[1].lower()];v['sources'].append(s)
+                      if m in s['title']+' '.join(s['h1']) and (s['rows'] or s['dl'] or s['facts']):break
+                  except Exception as e:v['sources'].append({'url':u,'error':str(e)})
+              return v
+          alltargets=[(b,m) for b,ms in T.items() for m in ms]+more
+          with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:R=list(ex.map(one,alltargets))
+          O.joinpath('products.json').write_text(json.dumps(R,ensure_ascii=False))
+          print('RESULT',len(R),'new candidates',len(more),'facts',sum(any(s.get('rows') or s.get('dl') or s.get('facts') for s in r['sources']) for r in R),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: START584-fridge-official
+          path: /tmp/584/
+          retention-days: 14
