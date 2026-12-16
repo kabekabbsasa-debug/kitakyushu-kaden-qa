@@ -1,0 +1,41 @@
+name: START605B alternate manufacturer product sources
+on:
+  push:
+    branches: [qa-public-577-20261216]
+    paths: ['.github/workflows/start605b.yml']
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - run: |
+          pip -q install requests beautifulsoup4 pymupdf
+          mkdir -p /tmp/605b
+          python - <<'PY'
+          import requests,bs4,json,pathlib,concurrent.futures,hashlib,urllib.parse as U,re,fitz
+          O=pathlib.Path('/tmp/605b')
+          base='https://www.irisohyama.co.jp/products/electrical-appliances/cooking-appliances/microwave-microwave-oven/'
+          def get(u):
+              try:
+                  r=requests.get(u,timeout=12,headers={'User-Agent':'Mozilla/5.0'});r.raise_for_status();b=r.content;sha=hashlib.sha256(b).hexdigest()
+                  if b.startswith(b'%PDF'):
+                      doc=fitz.open(stream=b,filetype='pdf');return {'requested':u,'url':r.url,'sha256':sha,'pages':[{'page':j+1,'text':p.get_text(sort=True)} for j,p in enumerate(doc) if j==0 or ('質量' in p.get_text() or '重量' in p.get_text()) and ('寸法' in p.get_text() or '容量' in p.get_text())]}
+                  s=bs4.BeautifulSoup(b,'html.parser')
+                  return {'requested':u,'url':r.url,'sha256':sha,'title':s.title.get_text(' ',strip=True) if s.title else '', 'text':s.get_text('\n',strip=True)[:220000],'tables':[[[c.get_text(' ',strip=True) for c in x.find_all(['th','td'],recursive=False)] for x in t.select('tr')] for t in s.select('table')],'links':[[x.get_text(' ',strip=True),U.urljoin(r.url,x['href'])] for x in s.select('a[href]')]}
+              except Exception as e:return {'requested':u,'url':u,'error':str(e)}
+          urls=[base,base+'single-function-range/',base+'microwave-oven/',base+'steam-microwave-oven/','https://www.irisohyama.co.jp/recipe/range-oven/','https://www.irisohyama.co.jp/news/2026/?date=0210_2','https://www.irisohyama.co.jp/taipa-range/','https://www.haier.com/jp/information/news/P020231018415700717665.pdf','https://www.haier.com/jp/information/news/P020241015705530823241.pdf','https://www.haier.com/jp/information/news/P020241113422506856594.pdf','https://www.haier.com/jp/information/news/','https://www.haier.com/jp/kitchen/','https://kadenfan.hitachi.co.jp/support/range/','https://kadenfan.hitachi.co.jp/range/full/']
+          with concurrent.futures.ThreadPoolExecutor(max_workers=10) as ex:D=list(ex.map(get,urls))
+          follow=list(dict.fromkeys(u for d in D for t,u in d.get('links',[]) if u.startswith(base) and u!=base and u not in urls))[:80]
+          with concurrent.futures.ThreadPoolExecutor(max_workers=10) as ex:M=list(ex.map(get,follow))
+          follow2=list(dict.fromkeys(u for d in M for t,u in d.get('links',[]) if u.startswith(base) and u not in follow and u not in urls))[:80]
+          with concurrent.futures.ThreadPoolExecutor(max_workers=10) as ex:N=list(ex.map(get,follow2))
+          (O/'specs.json').write_text(json.dumps(D+M+N,ensure_ascii=False));print('RESULT',len(D+M+N),sum('error' not in d for d in D+M+N))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: START605B-microwave
+          path: /tmp/605b/
+          retention-days: 14
