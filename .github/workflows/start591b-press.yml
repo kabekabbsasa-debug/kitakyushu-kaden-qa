@@ -1,0 +1,41 @@
+name: START591B MAXZEN dated press archive supplementary
+on:
+  push:
+    branches: [qa-public-577-20261216]
+    paths: ['.github/workflows/start591b-press.yml']
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - run: |
+          pip -q install requests beautifulsoup4
+          mkdir -p /tmp/591b
+          python - <<'PY'
+          import requests,bs4,re,json,pathlib,concurrent.futures,urllib.parse as U,hashlib
+          O=pathlib.Path('/tmp/591b')
+          def get(u):
+              try:
+                  r=requests.get(u,timeout=12,headers={'User-Agent':'Mozilla/5.0'});r.raise_for_status()
+                  s=bs4.BeautifulSoup(r.content,'html.parser')
+                  return {'url':r.url,'sha256':hashlib.sha256(r.content).hexdigest(),'title':s.title.get_text(' ',strip=True) if s.title else '', 'text':s.get_text(' ',strip=True)[:40000],'links':[[a.get_text(' ',strip=True),U.urljoin(r.url,a['href'])] for a in s.select('a[href]')]}
+              except Exception as e:return {'url':u,'error':str(e)}
+          urls=['https://maxzen.jp/category/press/']+['https://maxzen.jp/category/press/page/'+str(i)+'/' for i in range(2,25)]
+          with concurrent.futures.ThreadPoolExecutor(max_workers=12) as e:I=list(e.map(get,urls))
+          P={}
+          for x in I:
+              for t,u in x.get('links',[]):
+                  if '/press/' in u and '/category/' not in u and re.search(r'冷蔵庫|洗濯機|冷蔵冷凍庫|冷凍冷蔵庫|洗濯乾燥機',t):P[u]=t
+          with concurrent.futures.ThreadPoolExecutor(max_workers=12) as e:R=list(e.map(get,P))
+          (O/'archive.json').write_text(json.dumps(I,ensure_ascii=False))
+          (O/'releases.json').write_text(json.dumps(R,ensure_ascii=False))
+          print('RESULT',len(P),sum('error' not in r for r in R),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: START591B-dated-press-evidence
+          path: /tmp/591b/
+          retention-days: 14
