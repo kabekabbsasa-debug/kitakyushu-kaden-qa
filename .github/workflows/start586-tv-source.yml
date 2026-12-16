@@ -1,0 +1,104 @@
+name: START586 public official television evidence batch
+on:
+  push:
+    branches: [qa-public-577-20261216]
+    paths: ['.github/workflows/start586-tv-source.yml']
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    steps:
+      - run: |
+          pip install requests beautifulsoup4 pymupdf -q
+          mkdir -p /tmp/586
+          python - <<'PY'
+          import requests,bs4,re,json,pathlib,concurrent.futures,urllib.parse,fitz,hashlib
+          O=pathlib.Path('/tmp/586')
+          headers={'User-Agent':'Mozilla/5.0'}
+          def get(u):
+              r=requests.get(u,timeout=18,headers=headers);r.raise_for_status();return r
+          def soup(u):
+              r=get(u);return r,bs4.BeautifulSoup(r.content,'html.parser')
+          def norm(s):return re.sub('[^a-z0-9]','',s.lower())
+          inventory={}; indexes=[]; links={}
+          sharp=re.compile(r'(?<![A-Z0-9])(?:[248]T-C?\d{2}[A-Z][A-Z0-9]{1,7}|LC-\d{2}[A-Z][A-Z0-9]{1,7})(?![A-Z0-9])')
+          pana=re.compile(r'(?<![A-Z0-9])(?:TH|TV)-\d{2}[A-Z][A-Z0-9]{1,9}(?![A-Z0-9])')
+          srcs=[('sharp','https://jp.sharp/support/aquos/doc/homenetwork.html'),('sharp','https://jp.sharp/support/aquos/product/index_b.html'),('sharp','https://jp.sharp/support/aquos/download.html'),('sharp','https://jp.sharp/support/aquos/product/'),('panasonic','https://panasonic.jp/support/products.html?category_uid=NDcy&narrowing_down=all'),('panasonic','https://panasonic.jp/support/products.html?category_uid=ODMzNA%3D%3D&narrowing_down=all'),('panasonic','https://panasonic.jp/support/products.html?category_uid=ODMyMg%3D%3D&narrowing_down=all'),('panasonic','https://panasonic.jp/support/products.html?category_uid=NDg0&narrowing_down=all'),('panasonic','https://av.jpn.support.panasonic.com/support/tv/faq/index2.html')]
+          for brand,u in srcs:
+              try:
+                  r,s=soup(u);pat=sharp if brand=='sharp' else pana
+                  t=s.get_text(' ',strip=True); found=set(pat.findall(t.upper()))
+                  indexes.append({'url':r.url,'status':r.status_code,'models':len(found),'sha256':hashlib.sha256(r.content).hexdigest()})
+                  yr=None
+                  if 'homenetwork' in u:
+                      for node in s.find_all(['h2','h3','h4','tr']):
+                          tt=node.get_text(' ',strip=True); y=re.search(r'(20\d\d)年\s*発売機種',tt)
+                          if y:yr=int(y.group(1))
+                          elif node.name=='tr' and yr:
+                              for m in pat.findall(tt.upper()):
+                                  a=inventory.setdefault((brand,m),{'model':m,'brand':brand,'year_evidence':[],'index_sources':[]})
+                                  a['year_evidence'].append({'year':yr,'source':r.url,'text':tt[:350]})
+                  for m in found:
+                      a=inventory.setdefault((brand,m),{'model':m,'brand':brand,'year_evidence':[],'index_sources':[]})
+                      a['index_sources'].append(r.url)
+                  for a in s.select('a[href]'):
+                      h=urllib.parse.urljoin(r.url,a['href']); label=a.get_text(' ',strip=True)
+                      if not urllib.parse.urlparse(h).hostname or not any(urllib.parse.urlparse(h).hostname.endswith(x) for x in ['.sharp','.sharp.co.jp','.panasonic.com','.panasonic.jp']):continue
+                      for m in pat.findall(label.upper()+' '+urllib.parse.unquote(h).upper()):
+                          if (brand,m) in inventory:links.setdefault((brand,m),[]).append(h)
+              except Exception as e:indexes.append({'url':u,'error':str(e)})
+          sitemap=[]
+          try:
+              r=get('https://kitakyushu-kaden.jp/sitemap.xml');sitemap=re.findall(r'<loc>(.*?)</loc>',r.text)
+          except Exception as e:indexes.append({'url':'https://kitakyushu-kaden.jp/sitemap.xml','error':str(e)})
+          modelurls=[norm(urllib.parse.urlparse(u).path) for u in sitemap]
+          for key,a in inventory.items():
+              a['public_sitemap_match']=any(norm(a['model']) in x for x in modelurls) if sitemap else None
+              a['links']=list(dict.fromkeys(links.get(key,[])))[:8]
+          ordered=sorted(inventory.values(),key=lambda a:(a['public_sitemap_match'] is not False,not any(2020<=x['year']<=2026 for x in a['year_evidence']),-max([x['year'] for x in a['year_evidence']] or [0]),a['model']))
+          selected=ordered[:100]
+          def doc(u,m):
+              r=get(u);out={'url':r.url,'sha256':hashlib.sha256(r.content).hexdigest()}
+              if r.content.startswith(b'%PDF'):
+                  d=fitz.open(stream=r.content,filetype='pdf');out['pdf_pages']=len(d);out['cover']=d[0].get_text()[:1800];out['spec_pages']=[]
+                  for i,p in enumerate(d):
+                      t=p.get_text(sort=True)
+                      if ('質量' in t or '重量' in t) and ('寸法' in t or '外形' in t):
+                          out['spec_pages'].append({'page':i+1,'text':t[:10000]})
+                          if len(out['spec_pages'])>=3:break
+              else:
+                  s=bs4.BeautifulSoup(r.content,'html.parser')
+                  out['title']=s.title.get_text(' ',strip=True) if s.title else ''
+                  out['rows']=[[' '.join(c.stripped_strings) for c in tr.find_all(['th','td'],recursive=False)] for tr in s.select('tr')][:160]
+                  out['headings']=[x.get_text(' ',strip=True) for x in s.select('h1,h2,h3')][:35]
+                  out['exact_model_visible']=norm(m) in norm(s.get_text(' ',strip=True))
+                  out['related_links']=[urllib.parse.urljoin(r.url,a['href']) for a in s.select('a[href]') if ('仕様' in a.get_text() or '取扱説明書' in a.get_text() or '寸法' in a.get_text())][:12]
+              return out
+          def one(a):
+              m=a['model']; urls=list(a['links'])
+              if a['brand']=='panasonic':
+                  urls.insert(0,'https://panasonic.jp/viera/products/'+m+'/spec.html')
+              a['documents']=[]
+              for u in list(dict.fromkeys(urls))[:3]:
+                  try:a['documents'].append(doc(u,m))
+                  except Exception as e:a['documents'].append({'url':u,'error':str(e)})
+              return a
+          with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:results=list(ex.map(one,selected))
+          O.joinpath('inventory.json').write_text(json.dumps(ordered,ensure_ascii=False))
+          O.joinpath('facts.json').write_text(json.dumps(results,ensure_ascii=False))
+          O.joinpath('indexes.json').write_text(json.dumps(indexes,ensure_ascii=False))
+          def valid(a):
+              return any(d.get('spec_pages') or (d.get('exact_model_visible') and any('質量' in str(r) or '重量' in str(r) for r in d.get('rows',[]))) for d in a['documents'])
+          summary={'indexes':indexes,'inventory_models':len(ordered),'sitemap_urls':len(sitemap),'selected_models':len(results),'public_sitemap_unmatched':sum(x['public_sitemap_match'] is False for x in results),'documents_ok':sum('sha256' in d for a in results for d in a['documents']),'models_with_spec_evidence_candidate':sum(valid(x) for x in results),'models_with_official_year_table':sum(bool(x['year_evidence']) for x in results)}
+          O.joinpath('summary.json').write_text(json.dumps(summary,ensure_ascii=False))
+          print('SUMMARY',json.dumps(summary,ensure_ascii=False))
+          print('MODELS',json.dumps([{'model':x['model'],'brand':x['brand'],'source_count':sum('sha256' in d for d in x['documents']),'year_table':[y['year'] for y in x['year_evidence']],'public_sitemap_match':x['public_sitemap_match'],'spec_candidate':valid(x)} for x in results],ensure_ascii=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: START586-tv-source-evidence
+          path: /tmp/586/
+          retention-days: 14
