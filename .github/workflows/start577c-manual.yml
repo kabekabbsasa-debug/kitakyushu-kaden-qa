@@ -1,0 +1,81 @@
+name: START577C Toshiba official manual download and table evidence
+on:
+  push:
+    branches: [qa-public-577-20261216]
+    paths: ['.github/workflows/start577c-manual.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: START577B-official-manual-specs
+          run-id: 49709071127
+          github-token: ${{ github.token }}
+          path: /tmp/577b
+      - run: |
+          python -m pip install beautifulsoup4 requests pymupdf --quiet
+          mkdir -p /tmp/577c
+          python - <<'PY'
+          import requests,concurrent.futures,bs4,json,re,pathlib,urllib.parse,fitz,hashlib,unicodedata
+          out=pathlib.Path('/tmp/577c')
+          rows=json.loads(pathlib.Path('/tmp/577b/index.json').read_text())
+          targets={r['model']:r for r in rows if 'model' in r}
+          def safe(u):
+              p=urllib.parse.urlparse(u);return p.scheme=='https' and p.hostname in ['www.toshiba-living.jp','toshiba-living.jp']
+          def manual(r):
+              m=r['model'];u=r['manual'];res={'model':m,'landing':u,'index':r['index'],'release':r['cells'][2]}
+              try:
+                  assert safe(u)
+                  with requests.Session() as s:
+                      s.headers['User-Agent']='Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'
+                      q=s.get(u,timeout=20);assert safe(q.url)
+                      soup=bs4.BeautifulSoup(q.text,'html.parser')
+                      form=next((f for f in soup.select('form') if f.select_one('input[name=YN]')),None)
+                      if form:
+                          dest=urllib.parse.urljoin(q.url,form.get('action',''));assert safe(dest)
+                          data={i['name']:i.get('value','') for i in form.select('input[name]') if i.get('type','').lower() not in ('submit','button','checkbox','radio')}
+                          data['YN']='Y'
+                          q=s.post(dest,data=data,headers={'Referer':q.url},timeout=20);assert safe(q.url)
+                      if not q.content.startswith(b'%PDF'):
+                          soup=bs4.BeautifulSoup(q.text,'html.parser')
+                          links=[urllib.parse.urljoin(q.url,a['href']) for a in soup.select('a[href]') if 'manual.pdf' in a['href'] or urllib.parse.urlparse(a['href']).path.lower().endswith('.pdf')]
+                          links=[x for x in dict.fromkeys(links) if safe(x)]
+                          for link in links:
+                              p=s.get(link,headers={'Referer':q.url},timeout=25)
+                              if safe(p.url) and p.content.startswith(b'%PDF'):
+                                  q=p;break
+                      if not q.content.startswith(b'%PDF'):
+                          res['error']='ordinary official download returned no PDF';return res
+                      b=q.content;res.update(pdf_url=q.url,sha256=hashlib.sha256(b).hexdigest())
+                      doc=fitz.open(stream=b,filetype='pdf')
+                      norm=lambda s:unicodedata.normalize('NFKC',s)
+                      found=any(m in norm(p.get_text()).replace(' ','').replace('\n','') for p in doc)
+                      res['exact_model']=found;res['total_pages']=len(doc)
+                      pages=[]
+                      for i,p in enumerate(doc):
+                          t=norm(p.get_text(sort=True));flat=re.sub(r'\s+','',t)
+                          if ('質量' in flat or '製品質量' in flat) and ('外形寸法' in flat or '寸法' in flat) and ('洗濯容量' in flat or '洗濯・脱水容量' in flat or '標準洗濯容量' in flat or 'kg' in flat) and ('仕様' in flat or '消費電力' in flat):
+                              # Preserve factual text lines from specification area only.
+                              lines=t.splitlines();idx=[k for k,l in enumerate(lines) if re.search('仕様|外形寸法|質量|洗濯容量|標準洗濯容量',l)]
+                              keep=set(k for j in idx for k in range(max(0,j-3),min(len(lines),j+20)))
+                              snippet='\n'.join(lines[k] for k in sorted(keep))
+                              pages.append({'page':i+1,'text':snippet})
+                              if found:p.get_pixmap(matrix=fitz.Matrix(1.2,1.2)).save(str(out/(m+'-p'+str(i+1)+'.png')))
+                      res['pages']=pages
+                      return res
+              except Exception as e:res['error']=str(e);return res
+          with concurrent.futures.ThreadPoolExecutor(max_workers=5) as ex:R=list(ex.map(manual,targets.values()))
+          (out/'facts.json').write_text(json.dumps(R,ensure_ascii=False,indent=2))
+          print('MANUAL_SPEC_RESULTS',json.dumps([{'m':x['model'],'exact':x.get('exact_model'),'pages':[p['page'] for p in x.get('pages',[])],'err':x.get('error')} for x in R],ensure_ascii=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: START577C-manual-facts
+          path: /tmp/577c/
+          retention-days: 14
