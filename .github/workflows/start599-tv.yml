@@ -1,0 +1,38 @@
+name: START599 other TV official specification harvest
+on:
+  push:
+    branches: [qa-public-577-20261216]
+    paths: ['.github/workflows/start599-tv.yml']
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - run: |
+          pip -q install requests beautifulsoup4
+          mkdir -p /tmp/599
+          python - <<'PY'
+          import requests,bs4,re,json,pathlib,concurrent.futures,hashlib,urllib.parse as U
+          O=pathlib.Path('/tmp/599')
+          def get(u):
+              try:
+                  r=requests.get(u,timeout=15,headers={'User-Agent':'Mozilla/5.0'});r.raise_for_status()
+                  s=bs4.BeautifulSoup(r.content,'html.parser')
+                  return {'requested':u,'url':r.url,'sha256':hashlib.sha256(r.content).hexdigest(),'title':s.title.get_text(' ',strip=True) if s.title else '', 'text':s.get_text('\n',strip=True)[:180000],'tables':[[[c.get_text(' ',strip=True) for c in a.find_all(['th','td'],recursive=False)] for a in t.select('tr')] for t in s.select('table')],'links':[[a.get_text(' ',strip=True),U.urljoin(r.url,a['href'])] for a in s.select('a[href]')]}
+              except Exception as e:return {'requested':u,'url':u,'error':str(e)}
+          lg='OLED88Z3PJA OLED77G3PJA OLED65G3PJA OLED55G3PJA OLED83C3PJA OLED65C3PJA OLED55C3PJA OLED48C3PJA OLED42C3PJA OLED77B3PJA OLED65B3PJA OLED55B3PJA 86QNED85JRA 75QNED85JRA 86QNED80JRA 75QNED80JRA 65QNED80JRA 55QNED80JRA 50QNED80JRA 43QNED75JRA 75UR8000PJB 65UR8000PJB 55UR8000PJB 50UR8000PJB 43UR8000PJB OLED97G4PJA OLED83G4PJA OLED77G4PJB OLED65G4PJB OLED55G4PJB OLED83C4PJA OLED77C4PJA OLED65C4PJA OLED55C4PJA OLED48C4PJA OLED42C4PJA OLED77B4PJA OLED65B4PJA OLED55B4PJA OLED48B4PJA 86QNED90TJA 75QNED90TJA 86QNED85TJA 75QNED85TJA 65QNED80TJA 55QNED80TJA 50QNED80TJA 43QNED80TJA 86UT8000PJB 75UT8000PJB 65UT8000PJB 55UT8000PJB 50UT8000PJB 43UT8000PJB OLED77T4PJA OLED97M5PJA OLED83G5PJA OLED77G5PJB OLED65G5PJB OLED55G5PJB OLED83C5PJA OLED77C5PJA OLED65C5PJA OLED55C5PJA OLED48C5PJA OLED42C5PJA 75QNED70BJA 65QNED70BJA 55QNED70BJA 50QNED70BJA'.split()
+          hs='uxs u9s u98s ys9u u8s ys8u e80s u7s e70s e60s e80r e70r u9r u8r u7r e7r yr8u u6r yr6u yr7u g5n g50n u8n u7n e7n e6n e60n a6r a6s a4r a4s'.split()
+          tcl='98X11K 98C8K 85C8K 75C8K 65C8K 98C7K 85C7K 75C7K 65C7K 55C7K 98C6K 85C6K 75C6K 65C6K 55C6K 85P8K 75P8K 65P8K 55P8K 50P7K 43P7K 75P6K 65P6K 55P6K 50P6K 43P6K 40S5K 32S5K'.split()
+          urls=['https://www.lg.com/jp/tvs-soundbars/'+('oled/' if m.startswith('OLED') else 'qned/' if 'QNED' in m else '4k-uhd/')+m.lower()+'/' for m in lg]+['https://www.hisense.co.jp/tv/'+s+'/d6.php' for s in hs]+['https://www.tcl.com/jp/ja/tvs/'+m.lower() for m in tcl]+['https://www.hisense.co.jp/tv/','https://www.lg.com/jp/tvs-soundbars/','https://www.tcl.com/jp/ja/tvs','https://www.tcl.com/jp/ja/news/2025-new-product-release','https://www.irisohyama.co.jp/products/electrical-appliances/large-appliances/tv-set/luca4k-tuner-built-in-smarttype/4k-corresponding-smart-tv','https://www.irisohyama.co.jp/products/manual/71','https://www.lg.com/jp/about-lg/press-and-media/20250701-lg-oledtv-2025-lineup/','https://cgi.jp.sharp/aquos/products/dn1/spec/']
+          with concurrent.futures.ThreadPoolExecutor(max_workers=12) as e:D=list(e.map(get,urls))
+          (O/'specs.json').write_text(json.dumps(D,ensure_ascii=False))
+          print('RESULT',len(D),sum('error' not in d for d in D),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: START599-tv-official
+          path: /tmp/599/
+          retention-days: 14
