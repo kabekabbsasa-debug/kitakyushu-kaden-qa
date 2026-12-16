@@ -1,0 +1,42 @@
+name: START595B independent product specifications from search discoveries
+on:
+  push:
+    branches: [qa-public-577-20261216]
+    paths: ['.github/workflows/start595b-verified.yml']
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: |
+          pip -q install requests beautifulsoup4 pymupdf
+          mkdir -p /tmp/595b
+          python - <<'PY'
+          import requests,bs4,re,json,pathlib,concurrent.futures,urllib.parse as U,hashlib,fitz
+          O=pathlib.Path('/tmp/595b')
+          urls=['https://www.biccamera.com/bc/item/10870614/','https://www.biccamera.com/bc/item/13686738/','https://www.yamada-denkiweb.com/3104575016/','https://www.yamada-denkiweb.com/3104576013/','https://www.yamada-denkiweb.com/3104570011/','https://www.yamada-denkiweb.com/3103465011/','https://www.yamada-denkiweb.com/3101785012/','https://prtimes.jp/main/html/rd/p/000000064.000082557.html','https://www.nitori-net.jp/ec/product/8504115/','https://www.nitori-net.jp/ec/product/8504117-0000001-0000001/','https://www.nitori-net.jp/ec/product/8504112-8306052/','https://prtimes.jp/main/html/rd/p/000000551.000073913.html','https://kaden.watch.impress.co.jp/docs/news/1558889.html','https://www.yamada-holdings.jp/ir/press/2022/221021_1.pdf','https://cache.ymall.jp/image/ymdweb/pc/common/pdf/y-select/201/YWMTV100K.pdf','https://cache.ymall.jp/image/ymdweb/pc/common/pdf/y-select/201/YRZF17M.pdf','https://cache.ymall.jp/image/ymdweb/pc/common/pdf/y-select/201/YRZF15LW_F15LK.pdf','https://cache.ymall.jp/image/ymdweb/pc/common/pdf/y-select/201/YRZF36K.pdf','https://cache.ymall.jp/image/ymdweb/pc/common/pdf/y-select/201/YRZC09MW_C09MK.pdf','https://kakaku.com/item/J0000000668/','https://kakaku.com/item/K0001275757/','https://kakaku.com/item/K0000688141/spec/','https://kakaku.com/item/K0001103721/spec/','https://kakaku.com/item/K0000926224/','https://kakaku.com/item/K0001101679/spec/','https://kakaku.com/item/J0000028967/spec/','https://kakaku.com/item/J0000028972/','https://kakaku.com/item/K0000928488/','https://kaden.watch.impress.co.jp/docs/news/586327.html','https://www.haier.com/jp/refrigerators/jr-nf205a.shtml','https://haier.co.jp/images/2014/06/20120821_hjs.pdf','https://www.haier.com/jp/information/news/P020200722424704892623.pdf']
+          def one(u):
+              try:
+                  r=requests.get(u,timeout=15,headers={'User-Agent':'Mozilla/5.0'});r.raise_for_status()
+                  if r.content.startswith(b'%PDF'):
+                      d=fitz.open(stream=r.content,filetype='pdf');pg=[]
+                      for i,p in enumerate(d):
+                          t=p.get_text(sort=True)
+                          if i==0 or ('質量' in t or '重量' in t) and ('寸法' in t or 'mm' in t):
+                              pg.append({'page':i+1,'text':t})
+                      return {'url':r.url,'sha256':hashlib.sha256(r.content).hexdigest(),'pages':pg}
+                  s=bs4.BeautifulSoup(r.content,'html.parser')
+                  return {'url':r.url,'sha256':hashlib.sha256(r.content).hexdigest(),'title':s.title.get_text(' ',strip=True) if s.title else '', 'text':s.get_text('\n',strip=True)[:150000],'rows':[[c.get_text(' ',strip=True) for c in a.find_all(['th','td'],recursive=False)] for a in s.select('tr')],'links':[[a.get_text(' ',strip=True),U.urljoin(r.url,a['href'])] for a in s.select('a[href]') if re.search('取扱説明書|商品情報',a.get_text(' ',strip=True))]}
+              except Exception as e:return {'url':u,'error':str(e)}
+          with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:R=list(ex.map(one,urls))
+          (O/'facts.json').write_text(json.dumps(R,ensure_ascii=False))
+          print('RESULT',len(R),sum('error' not in x for x in R),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: START595B-independent-facts
+          path: /tmp/595b/
+          retention-days: 14
