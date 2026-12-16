@@ -1,0 +1,116 @@
+name: START580 remaining washer manufacturer facts
+on:
+  push:
+    branches: [qa-public-577-20261216]
+    paths: ['.github/workflows/start580-washer.yml']
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - run: |
+          pip install requests beautifulsoup4 pymupdf --quiet
+          mkdir -p /tmp/580
+          python - <<'PY'
+          import requests,bs4,concurrent.futures,re,json,pathlib,urllib.parse,unicodedata,hashlib,fitz
+          O=pathlib.Path('/tmp/580')
+          T='TW-137XH6L TW-137XH6R TW-137XM6 TW-137XP6L TW-137XP6R TW-127XH3L TW-127XH3R TW-127XP3L TW-127XP3R TW-127XP2L TW-127XP2R TW-137XE6L TW-137XE6R TW-137XM6L TW-137XM6R TW-84GS5L TW-127XE5L TW-127XE5R TW-84GS4L TW-127XE4L TW-127XE4R TW-127XM3L TW-127XH2L TW-127XH2R TW-127XM2L TW-127XH1L TW-127XP1L TW-127XP1R TW-95GM1L'.split()
+          A='AQW-DX12R-L AQW-DX12R-R AQW-DM12R-L AQW-DM10R-L AQW-DM10R-R AQW-D8R-L AQW-D8R-R AQW-SD12A-L AQW-SD12A-R AQW-SD8A-L AQW-SD8A-R AQW-D8A-L AQW-D8A-R AQW-DXS12A-L AQW-DXS12A-R AQW-DMS10A-L AQW-DMS10A-R AQW-DX12B-L AQW-DX12B-R AQW-DM10B-L AQW-DM10B-R AQW-DH12B-L AQW-DH12B-R AQW-DH8B-L AQW-DH8B-R AQW-D8B-L'.split()
+          I='ITW-A1053H-W ITW-F1003H-W ITW-F803H-W ITW-F853H-W ITW-H1003H-W ITW-H803H-W IAW-T606-B IAW-T606-W ITW-50B01-B ITW-50B01-W ITW-60B01-B ITW-60B01-W ITW-70A01-BH ITW-70A01-WH ITW-70B01-W ITW-85A01-W TCW-100A02-W TCW-105A02-W ITW-100B01-W ITW-80B01-B ITW-80B01-W ITW-60A01-W TCW-100A01 ITW-100A01-W ITW-100A02-W TCW-80A02-W ITW-100A03-W ITW-100A04-W ITW-70A01 IAW-T504-B TCW-80A01-W ITW-80A01-W ITW-80A02-W IAW-T504 IAW-T806CW IAW-T806HA IAW-T804 KAW-80B IAW-T704 IAW-T705E IAW-T804E IAW-T805BL'.split()
+          def get(u):
+              r=requests.get(u,timeout=16,headers={'User-Agent':'Mozilla/5.0 (compatible; product specification research)'});r.raise_for_status();return r
+          def soup(u):
+              r=get(u);return r,bs4.BeautifulSoup(r.content,'html.parser')
+          def html(u):
+              r,s=soup(u); rows=[]
+              for tr in s.select('table tr'):
+                  v=[' '.join(c.stripped_strings) for c in tr.find_all(['th','td'],recursive=False)]
+                  if v:rows.append(v)
+              dl=[]
+              for dt in s.select('dt'):
+                  dd=dt.find_next_sibling('dd')
+                  if dd:dl.append([dt.get_text(' ',strip=True),dd.get_text(' ',strip=True)])
+              lines=[l for l in s.stripped_strings if re.search('容量|寸法|質量|重量|発売|kg|mm|標準使用水量|消費電力|運転音|防水パン|本体幅|洗濯・脱水',l)]
+              return {'url':r.url,'title':s.title.get_text(' ',strip=True) if s.title else '', 'headings':[h.get_text(' ',strip=True) for h in s.select('h1,h2')][:15],'rows':rows,'dl':dl,'facts':lines[:300]}
+          def one(pair):
+              b,m=pair;res={'brand':b,'model':m,'sources':[]}
+              if b=='toshiba':
+                  slug=re.sub('[lr]$','',m.lower());urls=['https://www.toshiba-lifestyle.com/jp/laundries/'+slug+'/spec/','https://www.toshiba-lifestyle.com/jp/laundries/'+m.lower()+'/spec/']
+              else:
+                  slug=re.sub('-[lr]$','',m[4:].lower());urls=['https://aqua-has.com/laundry/'+slug+'/','https://aqua-has.com/product/'+slug+'/']
+              for u in dict.fromkeys(urls):
+                  try:
+                      d=html(u);res['sources'].append(d)
+                      if (d['rows'] or d['dl']) and re.sub(r'[- ]?[LR]$','',m) in (d['title']+' '.join(d['headings'])):break
+                  except Exception as e:res['sources'].append({'url':u,'error':str(e)})
+              return res
+          with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:R=list(ex.map(one,[('toshiba',m) for m in T]+[('aqua',m) for m in A]))
+          (O/'products.json').write_text(json.dumps(R,ensure_ascii=False))
+          # Iris official manual catalogue: exact model + release date + link in the same product container.
+          u='https://www.irisohyama.co.jp/products/manual/70';r,s=soup(u)
+          pages={r.url}
+          for a in s.select('a[href]'):
+              t=a.get_text(strip=True);v=urllib.parse.urljoin(r.url,a['href'])
+              if t.isdigit() and '/products/manual/70' in v:pages.add(v)
+          def irisindex(u):
+              try:
+                  r,s=soup(u);found=[];links=[]
+                  for a in s.select('a[href]'):
+                      t=a.get_text(strip=True);v=urllib.parse.urljoin(r.url,a['href'])
+                      if t.isdigit() and '/products/manual/70' in v:links.append(v)
+                  for node in s.find_all(string=lambda t:t and re.fullmatch(r'(?:IAW|ITW|TCW|KAW|HDK|FLK|CDK|DKC|D|FL)-[A-Z0-9-]+',t.strip())):
+                      m=node.strip()
+                      for parent in list(node.parents)[:7]:
+                          txt=parent.get_text(' ',strip=True);ym=re.search(r'発売日\s*(20\d\d)年\s*(\d{1,2})月',txt)
+                          if not ym or len(txt)>1800:continue
+                          aa=[[a.get_text(' ',strip=True),urllib.parse.urljoin(r.url,a['href'])] for a in parent.select('a[href]') if '取扱説明書' in a.get_text()]
+                          if aa:
+                              found.append({'model':m,'year':int(ym[1]),'month':int(ym[2]),'index':r.url,'links':aa,'identity':txt[:250]});break
+                  return {'url':u,'found':found,'pagination':links}
+              except Exception as e:return {'url':u,'error':str(e)}
+          seen=set();indexes=[]
+          for _ in range(4):
+              todo=sorted(pages-seen)
+              if not todo:break
+              seen.update(todo)
+              with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:B=list(ex.map(irisindex,todo))
+              indexes+=B
+              pages.update(v for x in B for v in x.get('pagination',[]))
+          found={x['model']:x for a in indexes for x in a.get('found',[]) if x['year']>=2021}
+          (O/'iris-index.json').write_text(json.dumps({'indexes':indexes,'found':found,'missing':sorted(set(I)-set(found))},ensure_ascii=False))
+          def irisfacts(x):
+              m=x['model'];v={**x,'sources':[]}
+              for label,u in sorted(x['links'],key=lambda p:0 if 'HTML' in p[0] else 1):
+                  try:
+                      if 'HTML' in label:
+                          r,s=soup(u);links=[urllib.parse.urljoin(r.url,a['href']) for a in s.select('a[href]') if '仕様' in a.get_text(strip=True)]
+                          for url in [r.url]+links[:2]:
+                              h=html(url);v['sources'].append(h)
+                              if h['rows'] and any('質量' in ' '.join(t) for t in h['rows']):return v
+                      else:
+                          q=get(u)
+                          if not q.content.startswith(b'%PDF'):continue
+                          doc=fitz.open(stream=q.content,filetype='pdf')
+                          pp=[]
+                          for i,p in enumerate(doc):
+                              t=unicodedata.normalize('NFKC',p.get_text(sort=True));f=re.sub(r'\s+','',t)
+                              if '質量' in f and ('寸法' in f or 'サイズ' in f) and '容量' in f:
+                                  lines=t.splitlines();keys=[j for j,l in enumerate(lines) if re.search('容量|質量|寸法|サイズ|消費電力|使用水量|標準水量',l)]
+                                  keep=sorted(set(k for j in keys for k in range(max(0,j-2),min(len(lines),j+5))))
+                                  pp.append({'page':i+1,'facts':'\n'.join(lines[k] for k in keep)})
+                          v['sources'].append({'url':q.url,'sha256':hashlib.sha256(q.content).hexdigest(),'cover':doc[0].get_text()[:600],'pages':pp})
+                          if pp:return v
+                  except Exception as e:v['sources'].append({'url':u,'error':str(e)})
+              return v
+          with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:Q=list(ex.map(irisfacts,found.values()))
+          (O/'iris-facts.json').write_text(json.dumps(Q,ensure_ascii=False))
+          print('SUMMARY',len(R),'Iris',len(found),'Iris facts',sum(bool(x['sources']) for x in Q),'missing',sorted(set(I)-set(found)),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: START580-manufacturer-facts
+          path: /tmp/580/
+          retention-days: 14
