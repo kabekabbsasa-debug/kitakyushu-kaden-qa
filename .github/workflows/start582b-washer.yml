@@ -1,0 +1,90 @@
+name: START582B remaining manufacturer source batch
+on:
+  push:
+    branches: [qa-public-577-20261216]
+    paths: ['.github/workflows/start582b-washer.yml']
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    steps:
+      - run: |
+          pip install requests beautifulsoup4 pymupdf -q
+          mkdir -p /tmp/582b
+          python - <<'PY'
+          import requests,bs4,re,json,pathlib,concurrent.futures,urllib.parse,fitz,hashlib,unicodedata
+          O=pathlib.Path('/tmp/582b')
+          M='MW80WP02 MW50WP01 MW100WP02 JW80MD01WH JW70WP01 JW60WP01WH JW55WP01WH JW50WP01 JW08MD01WB JW07MD01WB JW06MD01WW JW06MD01WB JW05MD01 JW90WP01WH JW80WP01WH JW80WP01BK JW110WP01WH JW100WP01WH MWD120WP01 MWD100WP01'.split()
+          T='FW-FD90W WM-ED55W WM-ED70W WM-EA90W WM-EC55W KWM-EC55W WM-EC70W WM-ED55B'.split()
+          Y='YWM-TV70P YWM-TV80P YWM-TV90P YWM-TV100P YWM-T60H1 YWM-T45A1 YWM-T50A1 YWM-T60A1 YWM-T70D1 YWM-T45G1 YWM-T50G1 YWM-T60G1 YWM-T70G1 YWM-T45H1 YWM-T50H1 YWM-T70H1 YWM-TV80F1 YWM-TV80G1 YWM-TV90H1 YWM-TV100K YWM-T45LW YWM-T45LK YWM-T55LW YWM-T55LK YWM-T60L YWM-T70L YWM-TV70L YWM-TV80L YWM-TV90K YWM-TV90L YWM-TV100M'.split()
+          def get(u):
+              r=requests.get(u,timeout=24,headers={'User-Agent':'Mozilla/5.0'});r.raise_for_status();return r
+          def html(u):
+              r=get(u);s=bs4.BeautifulSoup(r.content,'html.parser')
+              rows=[[' '.join(c.stripped_strings) for c in tr.find_all(['th','td'],recursive=False)] for tr in s.select('tr')]
+              links=[]
+              for a in s.select('a[href]'):
+                  h=urllib.parse.urljoin(r.url,a['href']); t=a.get_text(' ',strip=True)
+                  p=a.parent
+                  for _ in range(3):
+                      if not p:break
+                      x=p.get_text(' ',strip=True)
+                      if len(x)>350:break
+                      if re.search(r'YWM|WM-|FW-|JW\d|MW\d|MWD',x,re.I):t=x;break
+                      p=p.parent
+                  links.append([t,h])
+              return {'url':r.url,'title':s.title.get_text(' ',strip=True) if s.title else '', 'rows':rows,'links':links,'text':s.get_text(' ',strip=True)[:22000]}
+          urls=[('maxzen','https://maxzen.jp/product-category/washer/'),('maxzen','https://maxzen.jp/support/download/'),('twinbird','https://www.twinbird.jp/support/usersmanual_home/'),('yamada','https://www.yamada-denkiweb.com/site/wevent/brand/y-select/instructions.html')]
+          def idx(x):
+              b,u=x
+              try:return {'brand':b,**html(u)}
+              except Exception as e:return {'brand':b,'url':u,'error':str(e)}
+          with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:I=list(ex.map(idx,urls))
+          O.joinpath('indexes.json').write_text(json.dumps(I,ensure_ascii=False))
+          def one(t):
+              b,m=t
+              if b=='maxzen':u='https://maxzen.jp/product/'+m.lower()+'/'
+              else:u='https://store.twinbird.jp/products/'+m.lower().replace('-','')[:-1]
+              try:
+                  r=html(u);r['links']=[x for x in r['links'] if '.pdf' in x[1].lower()];return {'brand':b,'model':m,**r}
+              except Exception as e:return {'brand':b,'model':m,'url':u,'error':str(e)}
+          more=[]
+          for x in I:
+              if x['brand']=='maxzen':
+                  for t,u in x.get('links',[]):
+                      for m in re.findall(r'\b(?:JW|MW|MWD)\d{2,3}[A-Z0-9]+',t.upper()):
+                          if m not in M:more.append(m)
+          more=sorted(set(more))[:25]
+          with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:R=list(ex.map(one,[('maxzen',m) for m in M+more]+[('twinbird',m) for m in T]))
+          O.joinpath('products.json').write_text(json.dumps(R,ensure_ascii=False))
+          pairs={}
+          for x in I:
+              b=x['brand'];ms=Y if b=='yamada' else T if b=='twinbird' else M+more
+              for t,u in x.get('links',[]):
+                  if '.pdf' not in u.lower():continue
+                  norm=lambda s: re.sub(r'[^A-Z0-9]','',s.upper())
+                  for m in ms:
+                      if norm(m) in norm(t):pairs.setdefault((b,m),[]).append(u)
+          def pdf(u):
+              try:
+                  q=get(u);b=q.content;assert b.startswith(b'%PDF');doc=fitz.open(stream=b,filetype='pdf')
+                  pages=[]
+                  for i,p in enumerate(doc):
+                      t=unicodedata.normalize('NFKC',p.get_text(sort=True));f=re.sub(r'\s+','',t)
+                      if ('質量' in f or '重量' in f) and ('寸法' in f or 'サイズ' in f) and '容量' in f:
+                          pages.append({'page':i+1,'text':t[:14000]})
+                  return {'url':u,'sha256':hashlib.sha256(b).hexdigest(),'cover':doc[0].get_text()[:1200],'pages':pages,'metadata':{k:doc.metadata.get(k) for k in ['creationDate','modDate']}}
+              except Exception as e:return {'url':u,'error':str(e)}
+          urls=sorted({v[0] for v in pairs.values()})
+          with concurrent.futures.ThreadPoolExecutor(max_workers=5) as ex:D=list(ex.map(pdf,urls))
+          O.joinpath('manuals.json').write_text(json.dumps({'pairs':[{'brand':b,'model':m,'urls':v} for (b,m),v in pairs.items()],'docs':D},ensure_ascii=False))
+          print('RESULT',len(R),len(pairs),len(D),sum(bool(x.get('pages')) for x in D),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: START582B-manufacturer-evidence
+          path: /tmp/582b/
+          retention-days: 14
