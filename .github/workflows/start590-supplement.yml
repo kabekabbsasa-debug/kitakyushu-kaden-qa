@@ -1,0 +1,77 @@
+name: START590 exact remaining 80 fridge washer supplementary sources
+on:
+  push:
+    branches: [qa-public-577-20261216]
+    paths: ['.github/workflows/start590-supplement.yml']
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - run: |
+          pip install requests beautifulsoup4 pymupdf -q
+          mkdir -p /tmp/590
+          python - <<'PY'
+          import requests,bs4,re,json,pathlib,concurrent.futures,urllib.parse as up,fitz,hashlib
+          O=pathlib.Path('/tmp/590')
+          T='IRSN-FX43A-B IRSN-SX43A-B HR-FH505S HR-D260KW JW-U70LK JW-U70EA JW-U61LK JW-UD70MK JW-U70MK JW-HS70D JW-U61MK HW-K80L YWM-T45LW YWM-T45LK YWM-T55LW YWM-T55LK YWM-T60L YWM-T70L YWM-TV80L YWM-TV100M NA-F10AHE6 HR-FH50S HR-B2501 HR-D15F HR-K12HB HR-K91HB HR-A45S HR-A42JW HR-B82JW HR-B106JW HR-D1301 HR-D1501 HR-C80JW HR-B2301 HR-D15E HR-D15EB HR-G1501EM HR-D1303 HR-D3601S HR-B1202 HR-A42JWS HR-G13B HR-B2302 HR-D2801W HR-G2801BR HR-D15C HR-D15CB HR-G1501 HR-B12C HR-B12A HR-B95A HR-G3601W HR-D1701B HR-D1304 HR-B12J1B HR-B9501B HR-G13C HR-D3602S HR-G2802BR HR-D2802S HR-GC28E2W HR-G16E2NA HR-D13E2W HWF-B90SS-W HW-T45D HW-T55D HW-G55B-W HW-DG80B HW-DG80A HW-G60A HW-G75A HW-DG75A HW-T55C HW-T45C HW-G55A-W HW-T45A HW-T55A HW-E4503 HW-E5503 HW-G55E7KK'.split()
+          def get(u):
+              r=requests.get(u,timeout=16,headers={'User-Agent':'Mozilla/5.0'});r.raise_for_status();return r
+          def read(u):
+              try:
+                  r=get(u)
+                  if r.content.startswith(b'%PDF'):
+                      d=fitz.open(stream=r.content,filetype='pdf')
+                      pages=[]
+                      for i,p in enumerate(d):
+                          t=p.get_text(sort=True)
+                          if i==0 or ('質量' in t or '重量' in t) and ('寸法' in t or 'mm' in t) or re.search(r'発売年度|発売年',t):
+                              pages.append({'page':i+1,'text':t[:18000]})
+                      return {'url':r.url,'sha256':hashlib.sha256(r.content).hexdigest(),'pages':pages}
+                  s=bs4.BeautifulSoup(r.content,'html.parser')
+                  links=[[a.get_text(' ',strip=True),up.urljoin(r.url,a['href'])] for a in s.select('a[href]')]
+                  rows=[[' '.join(c.stripped_strings) for c in t.find_all(['th','td'],recursive=False)] for t in s.select('tr')]
+                  return {'url':r.url,'title':s.title.get_text(' ',strip=True) if s.title else '', 'text':s.get_text(' ',strip=True)[:70000],'rows':rows,'links':links}
+              except Exception as e:return {'url':u,'error':str(e)}
+          base='https://www.hisense.co.jp'
+          idx=[base+'/search-manual/result.php',base+'/search-manual/result.php?type=category&word='+up.quote('冷蔵庫'),base+'/search-manual/result.php?type=category&word='+up.quote('全自動洗濯機'),base+'/support/catalog/',base+'/support/service-end/','https://faq.hisense.co.jp/faq/show/6350?site_domain=hisense','https://faq.hisense.co.jp/faq/show/6360?site_domain=hisense',base+'/news/',base+'/refrigerator/',base+'/washer/','https://www.haier.com/jp/service-support/manual/','https://www.irisohyama.co.jp/products/manual/65?page=3','https://www.irisohyama.co.jp/products/manual/65?page=4','https://ymall.jp/site/wevent/brand/y-select/instructions.html']
+          with concurrent.futures.ThreadPoolExecutor(max_workers=10) as ex:I=list(ex.map(read,idx))
+          O.joinpath('indexes.json').write_text(json.dumps(I,ensure_ascii=False))
+          def exact(m):
+              if m.startswith(('HR-','HW-','HWF-')):
+                  urls=[base+'/search-manual/result.php?type=model&word='+up.quote(m)]
+                  for x in I:
+                      for t,u in x.get('links',[]):
+                          if m.upper() in t.upper() or m.lower() in u.lower():
+                              urls.append(u)
+                  sub='refrigerator' if m.startswith('HR-') else 'washer'
+                  urls+=[base+'/'+sub+'/'+m.lower()+'/assets/pdf/function_manual.pdf']
+                  if m=='HR-FH50S':urls+=[base+'/refrigerator/hr-fh50s/d4.php',base+'/refrigerator/hr-fh50s/d5.php']
+              elif m.startswith('IR'):
+                  urls=['https://www.irisohyama.co.jp/products/manual/pdf/'+('106564' if 'FX' in m else '106561')+'.pdf']
+              elif m.startswith('JW-'):
+                  urls=['https://www.haier.com/jp/washing-machines/'+m.lower()+'.shtml','https://www.haier.com/jp/service-support/self-service/']
+              elif m.startswith('YWM'):
+                  urls=['https://ymall.jp/site/wevent/brand/y-select/instructions.html','https://www.yamada-denkiweb.com/site/wevent/brand/y-select/catalog/laundry.html']
+              else:urls=['https://panasonic.jp/wash/products/NA-F10AHE6.html','https://panasonic.jp/wash/p-db/NA-F10AHE6.html']
+              S=[read(u) for u in list(dict.fromkeys(urls))[:5]]
+              if m.startswith(('HR-','HW-','HWF-')):
+                  ps=[]
+                  for x in S:
+                      for t,u in x.get('links',[]):
+                          if '.pdf' in u.lower() and (m.lower() in u.lower() or m in t or '取扱説明書' in t):
+                              ps.append(u)
+                  S.extend(read(u) for u in list(dict.fromkeys(ps))[:3] if u not in urls)
+              return {'model':m,'sources':S}
+          with concurrent.futures.ThreadPoolExecutor(max_workers=16) as ex:R=list(ex.map(exact,T))
+          O.joinpath('records.json').write_text(json.dumps(R,ensure_ascii=False))
+          print('RESULT',len(R),sum(any('error' not in s for s in r['sources']) for r in R),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: START590-supplement-evidence
+          path: /tmp/590/
+          retention-days: 14
