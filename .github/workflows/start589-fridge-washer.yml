@@ -1,0 +1,92 @@
+name: START589 refrigerator and washer official catalogue expansion
+on:
+  push:
+    branches: [qa-public-577-20261216]
+    paths: ['.github/workflows/start589-fridge-washer.yml']
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - run: |
+          pip install requests beautifulsoup4 pymupdf -q
+          mkdir -p /tmp/589
+          python - <<'PY'
+          import requests,bs4,re,json,pathlib,concurrent.futures,urllib.parse,fitz,hashlib
+          O=pathlib.Path('/tmp/589')
+          def get(u):
+              r=requests.get(u,timeout=18,headers={'User-Agent':'Mozilla/5.0'});r.raise_for_status();return r
+          def parse(u):
+              r=get(u)
+              if r.content.startswith(b'%PDF'):
+                  d=fitz.open(stream=r.content,filetype='pdf');pages=[]
+                  for i,p in enumerate(d):
+                      t=p.get_text(sort=True)
+                      if ('質量' in t or '重量' in t) and ('寸法' in t or 'mm' in t):
+                          pages.append({'page':i+1,'text':t[:12000]})
+                  return {'url':r.url,'sha256':hashlib.sha256(r.content).hexdigest(),'pages':pages,'cover':d[0].get_text()[:2000]}
+              s=bs4.BeautifulSoup(r.content,'html.parser')
+              rows=[[' '.join(c.stripped_strings) for c in t.find_all(['th','td'],recursive=False)] for t in s.select('tr')]
+              lines=list(s.stripped_strings)
+              links=[[a.get_text(' ',strip=True),urllib.parse.urljoin(r.url,a['href'])] for a in s.select('a[href]')]
+              models=[]
+              for h in s.select('h2,h3,h4'):
+                  for parent in list(h.parents)[:5]:
+                      txt=parent.get_text(' ',strip=True)
+                      if 20<len(txt)<1200 and '発売日' in txt and re.search(r'IR(?:S[ND]|JD)-[A-Z0-9-]+',txt):
+                          models.append({'text':txt,'links':[[a.get_text(' ',strip=True),urllib.parse.urljoin(r.url,a['href'])] for a in parent.select('a[href]')]});break
+              return {'url':r.url,'title':s.title.get_text(' ',strip=True) if s.title else '', 'h1':[h.get_text(' ',strip=True) for h in s.select('h1')],'rows':rows,'lines':lines[:2500],'links':links,'models':models}
+          def safe(u):
+              try:return parse(u)
+              except Exception as e:return {'url':u,'error':str(e)}
+          indexes=['https://www.irisohyama.co.jp/products/manual/65?page='+str(i) for i in range(1,18)]
+          indexes+=['https://www.hisense.co.jp/washer/','https://www.hisense.co.jp/refrigerator/','https://www.hisense.co.jp/support/jmoss/','https://www.hisense.co.jp/search-manual/result.php','https://www.haier.com/jp/washing-machines/','https://www.haier.com/jp/refrigerators/','https://ymall.jp/site/wevent/brand/y-select/instructions.html','https://www.yamada-denkiweb.com/site/wevent/brand/y-select/catalog/laundry.html','https://book.yamazen.co.jp/support/manual_search/?category=4&subcategory=34']
+          with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:I=list(ex.map(safe,indexes))
+          O.joinpath('indexes.json').write_text(json.dumps(I,ensure_ascii=False))
+          pairs={}
+          pat=r'(?<![A-Z0-9])(?:IR(?:S[ND]|JD)-[A-Z0-9]+(?:-[A-Z0-9]+)?|JW-[A-Z0-9]+|JR-[A-Z0-9]+|HWF?-[A-Z0-9]+(?:-[WB])?|HR-[A-Z0-9]+|YWM-?[A-Z0-9]+)(?![A-Z0-9])'
+          for x in I:
+              for m in x.get('models',[]):
+                  for k in re.findall(pat,m['text'].upper()):
+                      if k.startswith('IR'):
+                          for t,u in m['links']:
+                              if '.pdf' in u.lower():pairs.setdefault(k,[]).append(u)
+              for t,u in x.get('links',[]):
+                  for k in re.findall(pat,t.upper()):
+                      if u.endswith('.pdf') or re.search(r'/(?:washer|refrigerator|washing-machines|refrigerators)/[^/]+',u):
+                          pairs.setdefault(k,[]).append(u)
+              for k in re.findall(pat,' '.join(x.get('lines',[])).upper()):
+                  if k.startswith(('JW-','JR-','HW-','HWF-','HR-')):pairs.setdefault(k,[])
+          T=['IRSD-14B-B','IRSD-14B-W','IRSN-FX43A-B','IRSN-SX43A-B','HR-FH505S','HR-D260KW','HW-G70XL-B','HW-G55XL-B','JW-U70LK','JW-U70EA','JW-U61LK','JW-UD70MK','JW-U70MK','JW-HS70D','JW-U61MK','HWF-D120XL-W','HWF-D120XE5W','HW-K80L','YWM-T45LW','YWM-T45LK','YWM-T55LW','YWM-T55LK','YWM-T60L','YWM-T70L','YWM-TV80L','YWM-TV100M','NA-F10AHE6']
+          for k in T:pairs.setdefault(k,[])
+          pairs['IRSD-14B-B'].append('https://www.irisohyama.co.jp/products/manual/pdf/113015.pdf')
+          pairs['IRSD-14B-W'].append('https://www.irisohyama.co.jp/products/manual/pdf/113016.pdf')
+          def one(k):
+              s=k.lower();urls=pairs[k][:]
+              if k.startswith('JW-'):urls+=['https://www.haier.com/jp/washing-machines/'+s+'.shtml']
+              if k.startswith('JR-'):urls+=['https://www.haier.com/jp/refrigerators/'+s+'.shtml']
+              if k.startswith(('HW-','HWF-','HR-')):
+                  base='https://www.hisense.co.jp/'+('refrigerator' if k.startswith('HR-') else 'washer')+'/'
+                  urls+=[base+s+'/d1.php',base+s+'/']
+                  if k.endswith('-B'):urls+=[base+s[:-1]+'w/d1.php']
+              if k in ['HW-G70XL-B','HW-G55XL-B']:urls+=['https://www.hisense.co.jp/news/detail.php?id=205']
+              urls=list(dict.fromkeys(urls))[:4]
+              return {'model':k,'sources':[safe(u) for u in urls]}
+          # catalogue entries with document links first; balance fridge and laundry.
+          remain=[k for k in pairs if k not in T]
+          fridge=[k for k in remain if k.startswith(('IR','JR-','HR-'))]
+          washer=[k for k in remain if k not in fridge]
+          targets=list(dict.fromkeys(T+fridge[:55]+washer[:55]))
+          with concurrent.futures.ThreadPoolExecutor(max_workers=12) as ex:R=list(ex.map(one,targets))
+          O.joinpath('records.json').write_text(json.dumps(R,ensure_ascii=False))
+          O.joinpath('inventory.json').write_text(json.dumps(pairs,ensure_ascii=False))
+          print('RESULT index_success',sum('error' not in x for x in I),'inventory',len(pairs),'targets',len(R),'successful',sum(any('error' not in v for v in x['sources']) for x in R),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: START589-fridge-washer-official
+          path: /tmp/589/
+          retention-days: 14
