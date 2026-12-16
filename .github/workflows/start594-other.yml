@@ -1,0 +1,86 @@
+name: START594 other manufacturer source and release evidence
+on:
+  push:
+    branches: [qa-public-577-20261216]
+    paths: ['.github/workflows/start594-other.yml']
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - run: |
+          pip -q install requests beautifulsoup4 pymupdf
+          mkdir -p /tmp/594
+          python - <<'PY'
+          import requests,bs4,re,json,pathlib,concurrent.futures,urllib.parse as U,hashlib,fitz
+          O=pathlib.Path('/tmp/594')
+          def get(u):
+              try:
+                  r=requests.get(u,timeout=12,headers={'User-Agent':'Mozilla/5.0'});r.raise_for_status()
+                  if r.content.startswith(b'%PDF'):
+                      d=fitz.open(stream=r.content,filetype='pdf');pages=[]
+                      for i,p in enumerate(d):
+                          t=p.get_text(sort=True)
+                          if i==0 or ('質量' in t or '重量' in t) and ('寸法' in t or 'mm' in t):pages.append({'page':i+1,'text':t[:20000]})
+                      return {'url':r.url,'sha256':hashlib.sha256(r.content).hexdigest(),'pages':pages}
+                  s=bs4.BeautifulSoup(r.content,'html.parser')
+                  return {'url':r.url,'sha256':hashlib.sha256(r.content).hexdigest(),'title':s.title.get_text(' ',strip=True) if s.title else '', 'text':s.get_text('\n',strip=True)[:150000],'rows':[[c.get_text(' ',strip=True) for c in a.find_all(['th','td'],recursive=False)] for a in s.select('tr')],'dl':[[d.get_text(' ',strip=True),d.find_next_sibling('dd').get_text(' ',strip=True)] for d in s.select('dt') if d.find_next_sibling('dd')],'links':[[a.get_text(' ',strip=True),U.urljoin(r.url,a['href'])] for a in s.select('a[href]')]}
+              except Exception as e:return {'url':u,'error':str(e)}
+          groups={'haier_fridge':'JR-HS21A JR-F18KS JR-HS15A JR-NF445A JR-NF205A JR-NF140M JR-NF173D JR-NF235A JR-NF340A JR-NF270B JR-NF445B JR-NF214A JR-NF232A JR-GX41A JR-GX47A JR-NF468A JR-NF275A JR-NF305AR JR-NF305AL JR-NF218A JR-SX21T JR-CV34A JR-NF406A JR-NF218B JR-SX21A JR-SY15AR JR-SY15AL JR-HS29A JR-CVM29E4 JR-GX41E5 JR-NF140P JR-NF173B JR-CV29A JR-NF270A JR-NF268E JR-NF148B JR-N130A JR-N85C','haier_wash':'OBBW-60A JW-T45SA JW-C33A','twinbird':'WM-EC55W KWM-EC55W WM-EC70W','nitori':'GZ2G04 NR-133L ML2G01 GZ2G01 NR-230F BR2G01 HM2G01 TL2G01 GZ2G02 HM2C01 NTR-140BK NTR-140 NTR-106BK NTR-106WH NTR-274L NT45T1 NT60T1 NT80S1 NT100S1 NT60L1 NT60L1WH NT60L1BK NT45T1WH NT45T1BK NT100S1WH NT80J1','yamada':'YWM-T60H1 YWM-T45A1 YWM-T50A1 YWM-T60A1 YWM-T70D1 YWM-T45G1 YWM-T50G1 YWM-T60G1 YWM-T70G1 YWM-T45H1 YWM-T50H1 YWM-T70H1 YWM-TV80F1 YWM-TV80G1 YWM-TV90H1 YWM-TV100K YWM-TV90K YWM-TV90L YRZ-C09MW YRZ-C09MK YRZ-F15MW YRZ-F15MK YRZ-F17M YRZ-F36MW YRZ-F36MK YRZ-C09LK YRZ-F15LW YRZ-F36K','hisense':'HR-G13B-W HR-G13B-BR HW-KD100S HW-K70XL-B HW-K60XL-B HW-K55B HW-K45B HW-DG80BK2','other':'AQW-S4B JW60WP01WH JW55WP01WH'}
+          idx=['https://www.haier.com/jp/service-support/product-guide/','https://www.haier.com/jp/information/news/','https://www.haier.com/jp/refrigerators/','https://www.haier.com/jp/washing-machines/','https://ymall.jp/site/wevent/brand/y-select/instructions.html','https://www.twinbird.jp/support/usersmanual_home/','https://www.twinbird.jp/support/jmoss_washing-machine/','https://www.nitori.co.jp/about_us/pdf/jmoss_2_re.pdf','https://www.nitori.co.jp/about_us/pdf/jmoss_2_wash.pdf','https://www.hisense.co.jp/search-manual/result.php?type=category&word='+U.quote('全自動洗濯機'),'https://www.yamada-denkiweb.com/3104568018/','https://prtimes.jp/main/html/rd/p/000000172.000020472.html','https://store.twinbird.jp/products/wmec55','https://store.twinbird.jp/products/wmec70']
+          # Manufacturer release archives, bounded public reads
+          idx+=['https://www.haier.com/jp/information/news/index_'+str(i)+'.shtml' for i in range(1,15)]
+          with concurrent.futures.ThreadPoolExecutor(max_workers=12) as ex:I=list(ex.map(get,idx))
+          norm=lambda x:re.sub(r'[^A-Z0-9]','',x.upper())
+          targets={m:g for g,ms in groups.items() for m in ms.split()}
+          # discover model labels from product guide and exact manual links, not manufacture years.
+          discovered=set()
+          for x in I[:6]:
+              for t,u in x.get('links',[]):
+                  for m in re.findall(r'(?:JR|JW|YRZ|YWM|WM|KWM)-[A-Z0-9]+',t.upper()):
+                      discovered.add(m)
+          # new candidate documents from current manufacturer lineups only
+          extra=[]
+          for x in I[2:4]:
+              for t,u in x.get('links',[]):
+                  for m in re.findall(r'(?:JR|JW)-[A-Z0-9]+',t.upper()):
+                      if m not in targets and m not in extra:extra.append(m)
+          for m in extra[:25]:targets[m]='haier_fridge' if m.startswith('JR') else 'haier_wash'
+          def one(item):
+              m,g=item;urls=[]
+              if g.startswith('haier'):
+                  urls.append('https://www.haier.com/jp/'+('refrigerators' if g.endswith('fridge') else 'washing-machines')+'/'+m.lower()+'.shtml')
+              if g=='hisense':
+                  urls.append('https://www.hisense.co.jp/search-manual/result.php?type=model&word='+U.quote(m))
+              if g=='twinbird':
+                  urls.append('https://store.twinbird.jp/products/'+('wmec70' if '70' in m else 'wmec55'))
+              for x in I:
+                  for t,u in x.get('links',[]):
+                      if norm(m) in norm(t) or norm(m) in norm(u):
+                          if '.pdf' in u.lower() or '/refrigerators/' in u or '/washing-machines/' in u:urls.append(u)
+              S=[get(u) for u in list(dict.fromkeys(urls))[:4]]
+              # exact manual link from product source
+              nxt=[]
+              for x in S:
+                  for t,u in x.get('links',[]):
+                      if '.pdf' in u.lower() and (norm(m) in norm(t) or norm(m) in norm(u) or '取扱説明書' in t):nxt.append(u)
+              if not any(x.get('pages') for x in S):S.extend(get(u) for u in list(dict.fromkeys(nxt))[:2] if u not in urls)
+              return {'model':m,'group':g,'sources':S}
+          with concurrent.futures.ThreadPoolExecutor(max_workers=16) as ex:R=list(ex.map(one,targets.items()))
+          news={}
+          for x in I:
+              if 'information/news' in x['url']:
+                  for t,u in x.get('links',[]):
+                      if re.search('冷蔵庫|洗濯機',t) and '/information/news/' in u and u not in idx:news[u]=t
+          with concurrent.futures.ThreadPoolExecutor(max_workers=12) as ex:N=list(ex.map(get,list(news)[:100]))
+          for k,v in [('indexes',I),('records',R),('news',N),('discovery',sorted(discovered))]:(O/(k+'.json')).write_text(json.dumps(v,ensure_ascii=False))
+          print('RESULT targets',len(R),'any',sum(any('error' not in s for s in r['sources']) for r in R),'news',len(N),'discovered',len(discovered),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: START594-other-evidence
+          path: /tmp/594/
+          retention-days: 14
