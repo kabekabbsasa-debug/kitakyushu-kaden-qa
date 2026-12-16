@@ -30,7 +30,7 @@ jobs:
               for t,u in x.get('links',[]):
                   m=re.search(r'/viera/products/((?:TV|TH)-[A-Z0-9]+)',u,re.I)
                   if m and m[1].upper() not in p:p.append(m[1].upper())
-          series=sorted(set(re.search(r'C\d+([A-Z]+\d+)',m)[1].lower() for m in sharp))
+          series=sorted(set(re.search(r'C\d+([A-Z]+\d*)',m)[1].lower() for m in sharp))
           def sh(s):
               urls=['https://jp.sharp/aquos/products/'+s+'/spec/','https://jp.sharp/aquos/products/'+s+'/']
               return {'series':s,'sources':[get(u) for u in urls]}
