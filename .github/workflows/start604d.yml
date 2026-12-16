@@ -1,0 +1,49 @@
+name: START604D exact missing model manuals
+on:
+  push:
+    branches: [qa-public-577-20261216]
+    paths: ['.github/workflows/start604d.yml']
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - run: |
+          pip -q install requests beautifulsoup4 pymupdf
+          mkdir -p /tmp/604d
+          python - <<'PY'
+          import requests,bs4,json,pathlib,concurrent.futures,hashlib,urllib.parse as U,re,fitz
+          O=pathlib.Path('/tmp/604d')
+          models='ER-60BE5 ER-60ZB ER-D100YMA ER-D90BE5 ER-60AE4 ER-D90AE4 ER-YMD50 ER-Y16E3 ER-Y60E3 ER-YD90E3 ER-W16E2 ER-X60E2 ER-XD80E2 ER-W16E9 ER-W60E ER-S17ZB ER-NS170A ER-M17YE3 ER-RB10B ER-20C ER-M5C ER-D3000C'.split()
+          pana='NE-BS5B NE-FS30E3 NE-MS4B NE-FS3B NE-FS30E4'.split()
+          def get(u):
+              try:
+                  r=requests.get(u,timeout=16,headers={'User-Agent':'Mozilla/5.0'});r.raise_for_status()
+                  if r.content.startswith(b'%PDF'):
+                      doc=fitz.open(stream=r.content,filetype='pdf')
+                      return {'requested':u,'url':r.url,'sha256':hashlib.sha256(r.content).hexdigest(),'pages':[{'page':i+1,'text':p.get_text(sort=True)} for i,p in enumerate(doc) if i<2 or ('質量' in p.get_text() and ('外形寸法' in p.get_text() or '総庫内容量' in p.get_text()))]}
+                  s=bs4.BeautifulSoup(r.content,'html.parser')
+                  return {'requested':u,'url':r.url,'sha256':hashlib.sha256(r.content).hexdigest(),'title':s.title.get_text(' ',strip=True) if s.title else '', 'text':s.get_text('\n',strip=True)[:250000],'tables':[[[c.get_text(' ',strip=True) for c in a.find_all(['th','td'],recursive=False)] for a in t.select('tr')] for t in s.select('table')],'links':[[a.get_text(' ',strip=True),U.urljoin(r.url,a['href'])] for a in s.select('a[href]')],'rows':[{'text':a.get_text(' ',strip=True),'links':[[b.get_text(' ',strip=True),U.urljoin(r.url,b['href'])] for b in a.select('a[href]')]} for a in s.select('tr')]}
+              except Exception as e:return {'requested':u,'url':u,'error':str(e)}
+          urls=['https://www.toshiba-living.jp/search_category_list.php?C=3&S=2&sc2=109&I='+str(i) for i in range(0,176,25)]+['https://panasonic.jp/range/products/'+m+s for m in pana for s in ['/support.html','.html']]+['https://www.toshiba-lifestyle.com/jp/microwaves/'+m.lower()+'/' for m in ['ER-RB10B','ER-20C','ER-M5C','ER-D3000C']]
+          with concurrent.futures.ThreadPoolExecutor(max_workers=10) as e:D=list(e.map(get,urls))
+          links=[]
+          for d in D:
+              for row in d.get('rows',[]):
+                  if any(re.search(r'(?<![A-Z0-9-])'+re.escape(m)+r'(?![A-Z0-9-])',row['text']) for m in models):
+                      links.extend(u for t,u in row['links'] if '説明書' in t)
+              if 'panasonic.jp/range/products/' in d['requested']:
+                  links.extend(u for t,u in d.get('links',[]) if '.pdf' in u.lower() and ('説明書' in t or 'manual' in u.lower()))
+          with concurrent.futures.ThreadPoolExecutor(max_workers=10) as e:M=list(e.map(get,list(dict.fromkeys(links))))
+          links2=[u for d in M for t,u in d.get('links',[]) if '.pdf' in u.lower() and ('説明書' in t or 'pdf' in t.lower() or 'toshiba-living.jp' in u)]
+          with concurrent.futures.ThreadPoolExecutor(max_workers=10) as e:M2=list(e.map(get,list(dict.fromkeys(links2))[:55]))
+          (O/'specs.json').write_text(json.dumps(D,ensure_ascii=False));(O/'manuals.json').write_text(json.dumps(M+M2,ensure_ascii=False));print('RESULT',len(D),sum('error' not in d for d in D),len(M+M2),sum('pages' in d for d in M+M2),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: START604D-microwave
+          path: /tmp/604d/
+          retention-days: 14
