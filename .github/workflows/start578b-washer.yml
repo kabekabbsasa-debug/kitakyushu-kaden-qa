@@ -1,0 +1,84 @@
+name: START578B supplemental Sharp specification sheets and AQUA model facts
+on:
+  push:
+    branches: [qa-public-577-20261216]
+    paths: ['.github/workflows/start578b-washer.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: START578-official-washer-specs
+          run-id: 49711798914
+          github-token: ${{ github.token }}
+          path: /tmp/base578
+      - run: |
+          pip install requests beautifulsoup4 pymupdf --quiet
+          mkdir -p /tmp/578b
+          python - <<'PY'
+          import requests,bs4,concurrent.futures,re,json,pathlib,urllib.parse,hashlib,fitz
+          out=pathlib.Path('/tmp/578b')
+          base=json.loads(pathlib.Path('/tmp/base578/specs.json').read_text())
+          def get(u):
+              r=requests.get(u,timeout=22,headers={'User-Agent':'Mozilla/5.0 (compatible; product specification research)'})
+              r.raise_for_status();return r
+          url='https://jp.sharp/support/washer/spec/index.html'
+          r=get(url);s=bs4.BeautifulSoup(r.content,'html.parser');rows=[];year=None
+          for tr in s.select('tr'):
+              t=tr.get_text(' ',strip=True);ys=re.findall(r'(20\d\d)\s*年',t)
+              if ys:year=int(ys[0])
+              for a in tr.select('a[href]'):
+                  m=a.get_text(' ',strip=True)
+                  if re.fullmatch(r'ES-[A-Z0-9]+',m):rows.append({'model':m,'year':year,'url':urllib.parse.urljoin(r.url,a['href']),'index':url})
+          (out/'sharp-index.json').write_text(json.dumps(rows,ensure_ascii=False))
+          targets={x['model'] for x in base if x['brand']=='sharp'}
+          # Include newly listed 2021-26 vertical models in all official table groups.
+          relevant=[x for x in rows if x['model'] in targets or (x['year'] in range(2021,2027) and re.fullmatch(r'ES-(?:GE|GV|PT|PW|SW|SV|TX|GW|PX)\d+[A-Z]',x['model']))]
+          pdfs=sorted({x['url'] for x in relevant if '.pdf' in x['url']})
+          def pdf(u):
+              try:
+                  q=get(u);assert q.content.startswith(b'%PDF');doc=fitz.open(stream=q.content,filetype='pdf');pages=[]
+                  for i,p in enumerate(doc):
+                      txt=p.get_text(sort=True)
+                      if not ('質量' in txt or '外形寸法' in txt or '洗濯・脱水容量' in txt):continue
+                      tables=[]
+                      try:
+                          for t in p.find_tables().tables:tables.append(t.extract())
+                      except Exception:pass
+                      pages.append({'page':i+1,'text':txt,'tables':tables})
+                  return {'url':u,'sha256':hashlib.sha256(q.content).hexdigest(),'pages':pages}
+              except Exception as e:return {'url':u,'error':str(e)}
+          with concurrent.futures.ThreadPoolExecutor(max_workers=5) as ex:R=list(ex.map(pdf,pdfs))
+          (out/'sharp-pdfs.json').write_text(json.dumps(R,ensure_ascii=False))
+          def aqua(x):
+              m=x['model'];u=next((s['url'] for s in x['sources'] if s.get('status')==200 and m in s.get('title','')),None)
+              if not u:return {'model':m,'error':'no product page'}
+              try:
+                  r=get(u);s=bs4.BeautifulSoup(r.content,'html.parser')
+                  facts={}
+                  for node in s.find_all(string=lambda a:a and re.fullmatch(r'\s*(容量|標準使用水量.*|定格消費電力.*|消費電力量.*|運転音.*|総外形寸法.*|設置可能防水.*|本体質量|本体幅|ボディ幅|標準コース.*|目安時間.*)\s*',a)):
+                      p=node.parent
+                      # capture closest sibling/parent with value
+                      for parent in [p,p.parent,p.parent.parent]:
+                          if not parent:continue
+                          t=parent.get_text(' ',strip=True)
+                          if len(t)<=240 and re.search(r'\d',t) and len(t)>len(node.strip()):
+                              facts[node.strip()]=t;break
+                  dates=[str(x) for x in s.select('meta[property*="published"],meta[property*="modified"],meta[name*="date"]')]
+                  return {'model':m,'url':u,'facts':facts,'metadata_dates':dates}
+              except Exception as e:return {'model':m,'url':u,'error':str(e)}
+          with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:A=list(ex.map(aqua,[x for x in base if x['brand']=='aqua']))
+          (out/'aqua-facts.json').write_text(json.dumps(A,ensure_ascii=False))
+          print('SHARP INDEX',len(rows),'relevant',len(relevant),'pdfs',len(R),'AQUA',len(A))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: START578B-supplemental-facts
+          path: /tmp/578b/
+          retention-days: 14
