@@ -1,0 +1,80 @@
+name: START580C exact retailer-variant manual and omitted dimension recovery
+on:
+  push:
+    branches: [qa-public-577-20261216]
+    paths: ['.github/workflows/start580c-washer.yml']
+permissions:
+  contents: read
+jobs:
+  facts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - run: |
+          pip install requests beautifulsoup4 pymupdf --quiet
+          mkdir -p /tmp/580c
+          python - <<'PY'
+          import requests,bs4,re,json,pathlib,urllib.parse,concurrent.futures,fitz,hashlib,unicodedata
+          O=pathlib.Path('/tmp/580c'); UA='Mozilla/5.0'
+          models='TW-137XE6L TW-137XE6R TW-127XE5L TW-127XE5R TW-127XE4L TW-127XE4R TW-127XH1R TW-127XM4R TW-127XM5R'.split()
+          def toshiba(m):
+              result={'model':m}
+              try:
+                  with requests.Session() as s:
+                      s.headers['User-Agent']=UA
+                      u='https://www.toshiba-living.jp/search_name_list.php?'+urllib.parse.urlencode({'C':2,'I':0,'S':1,'m[0]':2,'q[0]':m})
+                      r=s.get(u,timeout=18);r.raise_for_status();z=bs4.BeautifulSoup(r.content,'html.parser')
+                      for tr in z.select('tr'):
+                          cells=[x.get_text(' ',strip=True) for x in tr.select('td')]
+                          if m not in cells:continue
+                          a=tr.find('a',href=re.compile('rev.php'))
+                          if not a:continue
+                          result.update(index=u,cells=cells,landing=urllib.parse.urljoin(r.url,a['href']));break
+                      if 'landing' not in result:raise ValueError('exact model not found')
+                      q=s.get(result['landing'],timeout=18);z=bs4.BeautifulSoup(q.content,'html.parser')
+                      f=next((f for f in z.select('form') if f.select_one('input[name=YN]')),None)
+                      if f:
+                          dest=urllib.parse.urljoin(q.url,f.get('action',''));assert urllib.parse.urlparse(dest).hostname=='www.toshiba-living.jp'
+                          d={i['name']:i.get('value','') for i in f.select('input[name]') if i.get('type','').lower() not in ('submit','button','checkbox','radio')};d['YN']='Y'
+                          q=s.post(dest,data=d,headers={'Referer':q.url},timeout=18)
+                      if not q.content.startswith(b'%PDF'):
+                          z=bs4.BeautifulSoup(q.content,'html.parser')
+                          for a in z.select('a[href]'):
+                              l=urllib.parse.urljoin(q.url,a['href'])
+                              if urllib.parse.urlparse(l).hostname not in ('www.toshiba-living.jp','toshiba-living.jp') or '.pdf' not in l:continue
+                              v=s.get(l,headers={'Referer':q.url},timeout=25)
+                              if v.content.startswith(b'%PDF'):q=v;break
+                      assert q.content.startswith(b'%PDF')
+                      doc=fitz.open(stream=q.content,filetype='pdf');pages=[]
+                      for i,p in enumerate(doc):
+                          t=unicodedata.normalize('NFKC',p.get_text(sort=True));f=re.sub(r'\s+','',t)
+                          if '質量' in f and '寸法' in f and '容量' in f:
+                              lines=t.splitlines();idx=[j for j,l in enumerate(lines) if re.search('容量|質量|寸法|消費電力|使用水量|運転音',l)]
+                              keep=sorted(set(k for j in idx for k in range(max(0,j-2),min(len(lines),j+6))))
+                              pages.append({'page':i+1,'facts':'\n'.join(lines[k] for k in keep)})
+                      result.update(pdf=q.url,sha256=hashlib.sha256(q.content).hexdigest(),cover=doc[0].get_text()[:1200],pages=pages)
+              except Exception as e:result['error']=str(e)
+              return result
+          def aqua(slug):
+              u='https://aqua-has.com/product/'+slug+'/';v={'slug':slug,'url':u}
+              try:
+                  q=requests.get(u,timeout=18,headers={'User-Agent':UA});q.raise_for_status();s=bs4.BeautifulSoup(q.content,'html.parser')
+                  v.update(url=q.url,title=s.title.get_text(' ',strip=True),facts={})
+                  for node in s.find_all(string=lambda t:t and re.fullmatch(r'\s*(総外形寸法.*|本体質量|容量|標準使用水量.*|定格消費電力.*|消費電力量.*|運転音.*|設置可能防水.*|標準コース.*)\s*',t)):
+                      for p in list(node.parents)[:4]:
+                          t=p.get_text(' ',strip=True)
+                          if len(t)<=250 and len(t)>len(node.strip()) and re.search(r'\d',t):v['facts'][node.strip()]=t;break
+              except Exception as e:v['error']=str(e)
+              return v
+          with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:R=list(ex.map(toshiba,models))
+          (O/'toshiba-manual.json').write_text(json.dumps(R,ensure_ascii=False))
+          with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:A=list(ex.map(aqua,['dx12r','dm12r','dm10r','d8r','dxs12a','dms10a']))
+          (O/'aqua-dimensions.json').write_text(json.dumps(A,ensure_ascii=False))
+          print('RESULT',[(x['model'],len(x.get('pages',[])),x.get('error')) for x in R])
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: START580C-final-supplement
+          path: /tmp/580c/
+          retention-days: 14
