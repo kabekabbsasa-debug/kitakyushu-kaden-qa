@@ -1,0 +1,47 @@
+name: START593B exact new domestic specs and year lists
+on:
+  push:
+    branches: [qa-public-577-20261216]
+    paths: ['.github/workflows/start593b-spec.yml']
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - run: |
+          pip -q install requests beautifulsoup4
+          mkdir -p /tmp/593b
+          python - <<'PY'
+          import requests,bs4,re,json,pathlib,concurrent.futures,urllib.parse as U,hashlib
+          O=pathlib.Path('/tmp/593b')
+          def get(u):
+              try:
+                  r=requests.get(u,timeout=15,headers={'User-Agent':'Mozilla/5.0'});r.raise_for_status()
+                  s=bs4.BeautifulSoup(r.content,'html.parser')
+                  return {'url':r.url,'sha256':hashlib.sha256(r.content).hexdigest(),'title':s.title.get_text(' ',strip=True) if s.title else '', 'text':s.get_text('\n',strip=True)[:180000],'rows':[[c.get_text(' ',strip=True) for c in a.find_all(['th','td'],recursive=False)] for a in s.select('tr')],'links':[[a.get_text(' ',strip=True),U.urljoin(r.url,a['href'])] for a in s.select('a[href]')]}
+              except Exception as e:return {'url':u,'error':str(e)}
+          D={}
+          for m in 'NA-SX80PCL NA-SD10HCL NA-SD10BCL NA-F7PB6 NA-F7B6 NA-F6B6 NA-F5B6 NA-F5BE6 NA-F10AHE6 NR-B18C4 NR-B16C4'.split():
+              c='wash' if m.startswith('NA-') else 'reizo'
+              D[m]='https://panasonic.jp/'+c+'/products/'+m+'/spec.html'
+          for m in 'SJ-PW46S SJ-PW41S SJ-PW37S SJ-PT32S SJ-PD28S SJ-BD23S SJ-TD18S SJ-GD15S SJ-TD15S SJ-X375R SJ-X374R ES-12X2 ES-12P2 ES-10L2 ES-8L2 ES-7S2 ES-PT11L ES-TX8L ES-TX6L ES-SW11L ES-SW10L ES-GV10L ES-SV8L ES-SV7L ES-GV8L ES-GV7L ES-GE7L ES-GE6L ES-GE5L'.split():
+              c='reizo' if m.startswith('SJ-') else 'sentaku'
+              D[m]='https://jp.sharp/'+c+'/products/'+m.lower().replace('-','')+'/spec/'
+          for m in 'GR-A36SV GR-A36SC GR-A33SC GR-A29SC GR-A18BP GR-A16BP GR-V500GTM GR-W17BS GR-W15BS GR-W29SC GR-V17BS GR-V15BS GR-U17BS GR-U15BS GR-T17BS GR-T15BS AW-45M9 AW-6G9 AW-5G9'.split():
+              c='refrigerators' if m.startswith('GR-') else 'laundries'
+              D[m]='https://www.toshiba-lifestyle.com/jp/'+c+'/'+m.lower()+'/'
+          I=['https://jp.sharp/reizo/compare/','https://jp.sharp/sentaku/compare/','https://jp.sharp/support/washer/spec/index.html','https://jp.sharp/support/refrigerator/spec/index.html','https://jp.sharp/sentaku/','https://jp.sharp/reizo/']
+          I+=['https://kadenfan.hitachi.co.jp/support/'+c+'/item/'+str(y)+'.html' for c in ['rei','wash'] for y in range(2021,2027)]
+          with concurrent.futures.ThreadPoolExecutor(max_workers=12) as ex:
+              J=list(ex.map(get,I));R=list(ex.map(get,D.values()))
+          (O/'indexes.json').write_text(json.dumps(J,ensure_ascii=False));(O/'records.json').write_text(json.dumps([{'model':m,'source':s} for m,s in zip(D,R)],ensure_ascii=False))
+          print('RESULT',len(D),sum('error' not in x for x in R),'indexes',len(J),sum('error' not in x for x in J),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: START593B-exact-specs
+          path: /tmp/593b/
+          retention-days: 14
