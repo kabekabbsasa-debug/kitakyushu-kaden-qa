@@ -1,0 +1,72 @@
+name: START595 limited competitor facts source test
+on:
+  push:
+    branches: [qa-public-577-20261216]
+    paths: ['.github/workflows/start595-max-facts.yml']
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - run: |
+          pip -q install requests beautifulsoup4
+          mkdir -p /tmp/595
+          python - <<'PY'
+          import requests,bs4,re,json,pathlib,urllib.robotparser as RP,urllib.parse as U,time
+          O=pathlib.Path('/tmp/595'); base='https://www.kaden-max.com'; ua='KDC-Research/1.0'
+          s=requests.Session();s.headers['User-Agent']=ua
+          report={}
+          try:
+              r=s.get(base+'/robots.txt',timeout=15);r.raise_for_status()
+              if '<html' in r.text[:200].lower():raise ValueError('robots not plain text')
+              rp=RP.RobotFileParser();rp.parse(r.text.splitlines())
+              report={'robots_status':r.status_code,'robots':r.text,'crawl_delay':rp.crawl_delay(ua)}
+          except Exception as e:
+              report={'robots_error':str(e),'stopped':True};(O/'summary.json').write_text(json.dumps(report,ensure_ascii=False));raise SystemExit(0)
+          def get(u):
+              if not rp.can_fetch(ua,u):return {'url':u,'error':'robots disallowed'}
+              time.sleep(max(2,rp.crawl_delay(ua) or 0))
+              try:
+                  r=s.get(u,timeout=15)
+                  if r.status_code in [403,429]:raise SystemExit('Access refused; stop')
+                  r.raise_for_status();return bs4.BeautifulSoup(r.content,'html.parser')
+              except Exception as e:return {'url':u,'error':str(e)}
+          seed=[base+'/kaden/refrigerator/',base+'/kaden/washing/',base+'/genre-list/kaden-t/']
+          P={}
+          for u in seed:
+              a=get(u)
+              if isinstance(a,dict):continue
+              for l in a.select('a[href]'):
+                  t=l.get_text(' ',strip=True)
+                  if re.search('利用規約|著作権|サイト利用',t):
+                      report.setdefault('terms_links',[]).append(U.urljoin(u,l['href']))
+                  if not re.search('冷蔵庫|洗濯機',t):continue
+                  ms=re.findall(r'(?:[A-Z]{1,5}-[A-Z0-9][A-Z0-9-]{2,}|(?:NT|ND|JR|MR|JW|OBBW)[A-Z0-9]{4,})',t)
+                  for m in ms:
+                      if re.search(r'\d',m):P.setdefault(m,{'model':m,'url':U.urljoin(u,l['href']),'listed_year':re.findall(r'20[012]\d年製',t)})
+          # Extract only factual table fields from selected already-indexed public URLs.
+          known={'OBBW-60A':[119436,128182,243336],'NT60L1WH':[80306,57987],'YWM-T60H1':[65148,54844],'YRZ-F23H1':[242689,257701]}
+          out=[]
+          for m,ids in known.items():
+              for i in ids:
+                  u=base+'/'+str(i)+'/'
+                  a=get(u)
+                  if isinstance(a,dict):out.append({'model':m,**a});continue
+                  facts=[]
+                  for tr in a.select('tr'):
+                      cs=[c.get_text(' ',strip=True) for c in tr.find_all(['th','td'],recursive=False)]
+                      if len(cs)>=2 and re.search(r'^(?:型番|品番|メーカー|年式|製造年|容量|定格内容積|洗濯容量|標準洗濯容量|重量|質量|本体質量|外形寸法|寸法|サイズ|標準使用水量|消費電力)$',cs[0]):
+                          facts.append(cs[:2])
+                  out.append({'model':m,'url':u,'facts':facts})
+          report.update({'inventory':len(P),'details':len(out),'method':'public factual labels only; no prices, photos or article text'})
+          for k,v in [('summary',report),('inventory',list(P.values())),('facts',out)]:(O/(k+'.json')).write_text(json.dumps(v,ensure_ascii=False))
+          print('RESULT',report.get('inventory'),report.get('details'),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: START595-max-facts
+          path: /tmp/595/
+          retention-days: 14
