@@ -1,0 +1,84 @@
+name: START579 official drum washer batch
+on:
+  push:
+    branches: [qa-public-577-20261216]
+    paths: ['.github/workflows/start579-drum.yml']
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - run: |
+          python -m pip install requests beautifulsoup4 pymupdf --quiet
+          mkdir -p /tmp/579
+          python - <<'PY'
+          import requests,bs4,concurrent.futures,re,json,pathlib,urllib.parse,unicodedata,hashlib
+          O=pathlib.Path('/tmp/579')
+          targets={
+          'panasonic':'NA-LX129ER NA-SD10HBL NA-SD10UBL NA-LX113DL NA-LX125DL NA-LX125DR NA-LX127DL NA-LX127DR NA-LX129DR NA-SD10HAL NA-SD10UAL NA-VG2900L NA-LX113CL NA-LX125CL NA-LX125CR NA-LX127CL NA-LX127CR NA-LX129CL NA-LX129CR NA-VG2800 NA-VG780 NA-LX113BL NA-LX125BL NA-LX125BR NA-LX127BL NA-LX127BR NA-LX129BL NA-LX129BR NA-VG2700L NA-VG2700R NA-VG770L NA-VG770R NA-LX113A NA-LX125A NA-LX127A NA-LX129A NA-VG2600L NA-VG2600R NA-VG760L NA-VG760R'.split(),
+          'hitachi':'BD-CG80PL BD-CG80PR BD-CX100PL BD-CX100PR BD-STX130PE6L BD-STX130PE6R BD-STX130PL BD-STX130PR BD-SVX120PL BD-SVX120PR BD-SX130PL BD-SX130PR BD-SG110KL BD-SG110JL BD-STX130JL BD-STX130JR BD-SV120JL BD-SV120JR BD-SX120JL BD-SX120JR BD-NX120HL BD-NX120HR BD-SG110HL BD-STX120HL BD-STX120HR BD-SV120HL BD-SV120HR BD-SX120HL BD-SX120HR BD-SX110GE9L BD-SX110GE9R BD-SX110GL BD-SX110GR BD-STX110GL BD-STX110GR BD-NX120GL BD-NX120GR BD-SV110GL BD-SV110GR BD-SG100GL'.split(),
+          'sharp':'ES-12P2 ES-12X2 ES-7S2 ES-11K1 ES-12P1 ES-12X1 ES-7S1 ES-8XS1 ES-G11C ES-K11C ES-S7J ES-S7K ES-V12C ES-X12C ES-G11B ES-K10B ES-S7H ES-V11B ES-X11B ES-H10G ES-S7G ES-V11A ES-X11A ES-10L2 ES-8L2'.split()}
+          def get(u):
+              r=requests.get(u,timeout=24,headers={'User-Agent':'Mozilla/5.0 (compatible; product specification research)'});r.raise_for_status();return r
+          def html(u):
+              r=get(u);s=bs4.BeautifulSoup(r.content,'html.parser')
+              rows=[]
+              for t in s.select('table'):
+                  for tr in t.select('tr'):
+                      v=[' '.join(c.stripped_strings) for c in tr.find_all(['th','td'],recursive=False)]
+                      if v:rows.append(v)
+              return {'url':r.url,'title':s.title.get_text(' ',strip=True) if s.title else '', 'headings':[h.get_text(' ',strip=True) for h in s.select('h1,h2')][:12],'rows':rows,'links':[[a.get_text(' ',strip=True),urllib.parse.urljoin(r.url,a['href'])] for a in s.select('a[href]')],'text':s.get_text(' ',strip=True)[:12000]}
+          yearurls={'panasonic':['https://www.panasonic.com/jp/about/sustainability/environment/j-m/washingmachine_list.html'],'hitachi':['https://kadenfan.hitachi.co.jp/support/wash/item/'+str(y)+'.html' for y in range(2021,2027)],'sharp':['https://jp.sharp/support/washer/spec/index.html','https://jp.sharp/sentaku/compare/']}
+          def index(t):
+              brand,u=t
+              try:return {'brand':brand,'requested':u,**html(u)}
+              except Exception as e:return {'brand':brand,'requested':u,'error':str(e)}
+          with concurrent.futures.ThreadPoolExecutor(max_workers=5) as ex:idx=list(ex.map(index,[(b,u) for b,us in yearurls.items() for u in us]))
+          (O/'indexes.json').write_text(json.dumps(idx,ensure_ascii=False))
+          # Only discover model IDs grounded in manufacturer year list, no guesses.
+          discovered={}
+          for b,ms in targets.items():
+              codes=set()
+              for x in idx:
+                  if x['brand']!=b:continue
+                  if b=='panasonic':
+                      for row in x.get('rows',[]):
+                          if re.search(r'202[1-6]', ' '.join(row)):
+                              codes.update(re.findall(r'NA-(?:LX|VG|SD)\d+[A-Z0-9]*',' '.join(row)))
+                  elif b=='hitachi':
+                      codes.update(re.findall(r'\bBD-[A-Z0-9]+\b',' '.join(t for t,u in x.get('links',[]))))
+                  else:
+                      codes.update(re.findall(r'\bES-[A-Z0-9]+\b',' '.join(t for t,u in x.get('links',[]) if re.search('202[1-6]年発売',t) and 'ドラム式' in t)))
+              discovered[b]=sorted(codes)
+          (O/'discovered.json').write_text(json.dumps(discovered,ensure_ascii=False))
+          # Official lookup for original and newly discovered candidates; older years filtered during processing.
+          def one(t):
+              b,m=t; slug=m.lower();res={'brand':b,'model':m,'sources':[]}
+              if b=='panasonic':
+                  urls=['https://panasonic.jp/wash/products/'+m+'/spec.html']
+                  if re.fullmatch(r'NA-(?:LX|VG)\d+[A-Z]?',m):
+                      urls += ['https://panasonic.jp/wash/products/'+m+d+'/spec.html' for d in ['L','R']]
+              elif b=='hitachi':
+                  urls=['https://kadenfan.hitachi.co.jp/support/wash/item/'+m+'/manual.html','https://kadenfan.hitachi.co.jp/wash/lineup/'+re.sub(r'[lr]$','',slug)+'/spec.html']
+              else:urls=['https://jp.sharp/sentaku/products/'+slug.replace('-','')+'/spec/']
+              for u in urls:
+                  try:
+                      d=html(u);d['links']=[v for v in d['links'] if '.pdf' in v[1].lower()];res['sources'].append(d)
+                  except Exception as e:res['sources'].append({'url':u,'error':str(e)})
+              return res
+          # Limit discovery to models in current product-year indexes (all known candidates retained).
+          more=[(b,m) for b,ms in discovered.items() for m in ms if m not in targets[b]]
+          alltargets=[(b,m) for b,ms in targets.items() for m in ms]+more[:100]
+          print('TARGETS',len(alltargets),'new index candidates',len(more),flush=True)
+          with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:R=list(ex.map(one,alltargets))
+          (O/'specs.json').write_text(json.dumps(R,ensure_ascii=False))
+          print('RESULT',len(R),sum(any(s.get('rows') for s in x['sources']) for x in R),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: START579-official-drum-specs
+          path: /tmp/579/
+          retention-days: 14
