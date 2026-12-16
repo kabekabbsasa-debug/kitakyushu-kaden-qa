@@ -1,0 +1,33 @@
+name: START602 exact official manual retrieval
+on:
+  push:
+    branches: [qa-public-577-20261216]
+    paths: ['.github/workflows/start602.yml']
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: |
+          mkdir -p /tmp/602
+          python - <<'PY'
+          import urllib.request,concurrent.futures,pathlib,json,hashlib
+          O=pathlib.Path('/tmp/602')
+          urls={'sharp.pdf':'https://jp.sharp/support/av/dvd/doc/2bc20dt1_10dw2_mn.pdf','sharp_catalog.pdf':'https://jp.sharp/catalog/salesonly/pdf/salesonly_2022summer.pdf','regza.pdf':'https://www.regza.com/dam/jcr%3A5e025ed8-e83a-45d7-9a4b-0da089c6b423/DBR-T101.pdf','iris.html':'https://www.irisohyama.co.jp/products/electrical-appliances/large-appliances/tv-set/luca4k-tuner-built-in-smarttype/4k-corresponding-smart-tv','iris_manual.html':'https://www.irisohyama.co.jp/products/manual/71','lg.html':'https://www.lg.com/jp/tvs-soundbars/oled/oled77t4pja/','tcl.html':'https://www.tcl.com/jp/ja/tvs/p6k','regza_tv.html':'https://www.regza.com/tv/lineup/m550s/spec'}
+          def get(item):
+              n,u=item
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(u,headers={'User-Agent':'Mozilla/5.0'}),timeout=30) as r:
+                      b=r.read(); (O/n).write_bytes(b); return dict(file=n,url=r.url,sha256=hashlib.sha256(b).hexdigest(),size=len(b))
+              except Exception as e:return dict(file=n,url=u,error=str(e))
+          with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex: d=list(ex.map(get,urls.items()))
+          (O/'manifest.json').write_text(json.dumps(d,ensure_ascii=False));print(d)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: START602-exact-official
+          path: /tmp/602/
+          retention-days: 14
