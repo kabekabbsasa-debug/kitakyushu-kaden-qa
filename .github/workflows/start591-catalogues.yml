@@ -1,0 +1,58 @@
+name: START591 official fridge and washer expansion with dated announcements
+on:
+  push:
+    branches: [qa-public-577-20261216]
+    paths: ['.github/workflows/start591-catalogues.yml']
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - run: |
+          pip -q install requests beautifulsoup4
+          mkdir -p /tmp/591
+          python - <<'PY'
+          import requests,bs4,re,json,pathlib,concurrent.futures,urllib.parse as U,hashlib
+          O=pathlib.Path('/tmp/591')
+          def get(u):
+              try:
+                  r=requests.get(u,timeout=12,headers={'User-Agent':'Mozilla/5.0'});r.raise_for_status()
+                  s=bs4.BeautifulSoup(r.content,'html.parser')
+                  return {'url':r.url,'sha256':hashlib.sha256(r.content).hexdigest(),'title':s.title.get_text(' ',strip=True) if s.title else '', 'h1':[a.get_text(' ',strip=True) for a in s.select('h1')],'rows':[[c.get_text(' ',strip=True) for c in a.find_all(['th','td'],recursive=False)] for a in s.select('tr')],'dl':[[d.get_text(' ',strip=True),d.find_next_sibling('dd').get_text(' ',strip=True)] for d in s.select('dt') if d.find_next_sibling('dd')],'text':s.get_text(' ',strip=True)[:35000],'links':[[a.get_text(' ',strip=True),U.urljoin(r.url,a['href'])] for a in s.select('a[href]')],'times':[str(t) for t in s.select('time')]}
+              except Exception as e:return {'url':u,'error':str(e)}
+          idx=['https://maxzen.jp/product-category/refrigerator/','https://maxzen.jp/product-category/washer/','https://maxzen.jp/support/download/','https://maxzen.jp/sitemap/','https://maxzen.jp/news/','https://www.hisense.co.jp/refrigerator/','https://www.hisense.co.jp/washer/','https://www.haier.com/jp/refrigerators/','https://aqua-has.com/laundry/','https://www.irisohyama.co.jp/products/manual/65?page=4','https://www.irisohyama.co.jp/products/manual/65?page=3','https://www.irisohyama.co.jp/refrigerator-portal/428l/','https://www.irisohyama.co.jp/products/support/4967576698429','https://www.irisohyama.co.jp/products/support/4967576698405','https://www.ksdenki.com/shop/g/g4571526732639/','https://www.edion.com/detail.html?p_cd=00071382555','https://www.aeon-kyushu.com/item/appliance2214571526733032']
+          with concurrent.futures.ThreadPoolExecutor(max_workers=12) as e:I=list(e.map(get,idx))
+          targets={}
+          # exact product URLs from official categories; include discoveries, not merely old index
+          for x in I[:2]:
+              for t,u in x.get('links',[]):
+                  m=re.search(r'/product/([a-z0-9-]+)/?$',u)
+                  if m and re.match(r'(?:jr|mr|r\d|jw|mw|jrp|mrp)',m[1]):targets[m[1].upper()]=[u]
+          H='HR-G36E3W HR-G28E3W HR-G26E3W HR-D36ES HR-D28ES HR-G36E4W HR-DC480KS HR-DC45E5W HR-D29E5W HR-D26E5W HR-K260KW HR-K260KB HR-K230KW HR-K230KB HR-GC36E5W HR-D140KB HR-K350LW HR-K350LS HR-K280LW HR-K280LS HR-K25L-S HR-D1701S HR-D1701WL HR-D16SKS HR-D16NJ1W'.split()
+          for m in H:targets[m]=['https://www.hisense.co.jp/refrigerator/'+m.lower()+'/','https://www.hisense.co.jp/refrigerator/'+m.lower()+'/d1.php']
+          A='AQW-V10RBK AQW-V9E4 AQW-V9RBK AQW-V8RBK AQW-V7E4 AQW-P7RJ AQW-S7E4 AQW-S7RBK AQW-KS6R AQW-S6RBK AQW-S5E4 AQW-S5RBK AQW-G5RJ'.split()
+          for m in A:targets[m]=['https://aqua-has.com/product/'+m.lower()[4:]+'/','https://aqua-has.com/laundry/'+m.lower()[4:]+'/']
+          # press releases linked from public sitemap/news
+          news={}
+          for x in I[:5]:
+              for t,u in x.get('links',[]):
+                  if re.search(r'冷蔵庫|洗濯機|冷凍冷蔵庫',t) and 'maxzen.jp' in u and '/product' not in u and 'download' not in u and 'category' not in u and u not in idx and not u.endswith('.pdf'):
+                      news[u]=t
+          def one(t):
+              m,urls=t;S=[]
+              for u in urls:
+                  r=get(u);S.append(r)
+                  if r.get('rows') and m.replace('-','') in (r.get('title','')+' '.join(r.get('h1',[]))).upper().replace('-',''):break
+              return {'model':m,'sources':S}
+          with concurrent.futures.ThreadPoolExecutor(max_workers=16) as e:R=list(e.map(one,targets.items()));N=list(e.map(get,list(news)[:70]))
+          for name,d in [('indexes',I),('records',R),('news',N)]: (O/(name+'.json')).write_text(json.dumps(d,ensure_ascii=False))
+          print('RESULT',len(R),sum(any('error' not in s for s in r['sources']) for r in R),'news',len(N),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: START591-catalogue-evidence
+          path: /tmp/591/
+          retention-days: 14
