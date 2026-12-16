@@ -1,0 +1,42 @@
+name: START605C exact specification pages from official Hitachi manuals
+on:
+  push:
+    branches: [qa-public-577-20261216]
+    paths: ['.github/workflows/start605c.yml']
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - run: |
+          pip -q install requests pymupdf
+          mkdir -p /tmp/605c
+          python - <<'PY'
+          import requests,fitz,json,pathlib,concurrent.futures,hashlib,re,unicodedata
+          O=pathlib.Path('/tmp/605c')
+          names='mro-f18d_M.pdf mro-f6e_M_c.pdf mro-s23d_M.pdf mro-s7e_M_c.pdf mro-s8e_M.pdf mro-w1e_M.pdf mro-wee6_M.pdf mro-f6d_M.pdf mro-s7d_M.pdf mro-s8d_1a_M.pdf mro-w1d_1a_M.pdf mro-wde5_1a_M.pdf MRT-F100_A.pdf mro-f6c_1a_M.pdf mro-he4c_1a_M.pdf mro-s23yc_1b_M.pdf mro-s7c_1a_M.pdf mro-s8c_M.pdf mro-w1c-1b-M.pdf mro-wce4-1b-M.pdf hmr-mf22a_M_a.pdf mro-f5b_M.pdf mro-f5be3_M.pdf mro-f6b-1b-M.pdf mro-he3b_1a_M.pdf mro-s7b-1a-M.pdf mro-s8b_1b_M.pdf mro-w10b_M.pdf mro-w1b_M.pdf mro-wbe3_M.pdf hmr-ft19a_M_b.pdf mro-f5ae2_M_a.pdf mro-f6a_M_a.pdf mro-jt231_M_a.pdf mro-jt232_M_c.pdf mro-s7a_M_b.pdf mro-s8a_M_c.pdf mro-w10a_M_c.pdf mro-w1a_M_d.pdf mro-wae2_M_c.pdf mro-f5e9y_M_b.pdf mro-f5y_M_d.pdf mro-s7z_M_b.pdf mro-s8z_M_a.pdf mro-w10z_M_a.pdf mro-w1z_M_c.pdf mro-we9z_M_c.pdf'.split()
+          base='https://www.kadenova.global/ja-jp/hitachi/support/range/item/docs/'
+          def get(n):
+              u=base+n
+              try:
+                  r=requests.get(u,timeout=35,headers={'User-Agent':'Mozilla/5.0'});r.raise_for_status()
+                  doc=fitz.open(stream=r.content,filetype='pdf');pages=[]
+                  for j,p in enumerate(doc):
+                      t=p.get_text(sort=True);s=re.sub(r'\s','',unicodedata.normalize('NFKC',t))
+                      if j==0 or ('外形寸法' in s and ('質量' in s or '重量' in s)) or ('総庫内容量' in s and 'kg' in s) or j>=len(doc)-2:
+                          pages.append({'page':j+1,'text':t})
+                          if '外形寸法' in s and ('質量' in s or '重量' in s) and 'kg' in s:
+                              p.get_pixmap(matrix=fitz.Matrix(1.2,1.2)).save(str(O/(n+'-'+str(j+1)+'.png')))
+                  return {'requested':u,'url':r.url,'sha256':hashlib.sha256(r.content).hexdigest(),'pages':pages}
+              except Exception as e:return {'requested':u,'error':str(e)}
+          with concurrent.futures.ThreadPoolExecutor(max_workers=10) as ex:D=list(ex.map(get,names))
+          (O/'specs.json').write_text(json.dumps(D,ensure_ascii=False));print('RESULT',len(D),sum('error' not in d for d in D))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: START605C-hitachi
+          path: /tmp/605c/
+          retention-days: 14
