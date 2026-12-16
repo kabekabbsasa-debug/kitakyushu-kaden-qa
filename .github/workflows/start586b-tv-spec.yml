@@ -1,0 +1,67 @@
+name: START586B official exact TV series specifications and Hisense year source
+on:
+  push:
+    branches: [qa-public-577-20261216]
+    paths: ['.github/workflows/start586b-tv-spec.yml']
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - run: |
+          pip install requests beautifulsoup4 pymupdf -q
+          mkdir -p /tmp/586b
+          python - <<'PY'
+          import requests,bs4,re,json,pathlib,concurrent.futures,hashlib,urllib.parse,fitz
+          O=pathlib.Path('/tmp/586b')
+          M='4T-42S7A 4T-43L51A 4T-43X7A 4T-48S7A 4T-48S9A 4T-50L51A 4T-50X7A 4T-55L51A 4T-55S7A 4T-55S9A 4T-55X5A 4T-55X7A 4T-55X9A 4T-65L51A 4T-65S7A 4T-65S9A 4T-65X5A 4T-65X7A 4T-65X9A 4T-75X9A 4T-77S9A 4T-C65HN2 4T-C42HQ2 4T-C43HN2 4T-C43HP2 4T-C48HQ2 4T-C50HN2 4T-C50HP2 4T-C55HN2 4T-C55HP1 4T-C55HQ1 4T-C55HQ2 4T-C55HS1 4T-C55HV1 4T-C65HP1 4T-C65HQ1 4T-C65HQ2 4T-C65HS1 4T-C65HV1 4T-C75HP1 4T-C75HV1 4T-C85HV1 4T-C42GQ2 4T-C43GN2 4T-C43GP2 4T-C48GQ2 4T-C48GQ3 4T-C50GN2 4T-C50GP2 4T-C55GN1 4T-C55GN2 4T-C55GP1 4T-C55GQ1 4T-C55GQ3 4T-C55GS1 4T-C65GN1 4T-C65GP1 4T-C65GQ1 4T-C65GS1 4T-C75GN1 4T-C75GP1 4T-C77GQ1 4T-C42FL1 4T-C43FN2 4T-C50FL1 4T-C50FN2 4T-C55FN1 4T-C55FN2 4T-C55FQ1 4T-C55FS1 4T-C65FL1 4T-C65FN1 4T-C65FQ1 4T-C65FS1 4T-C75FN1 4T-C42EJ1 4T-C42EQ2 4T-C43EL1 4T-C43EN2 4T-C48EQ2 4T-C50EJ1 4T-C50EL1 4T-C50EN2 4T-C55EL1 4T-C55EN1 4T-C55EP1 4T-C55EQ1 4T-C55ES1 4T-C55EU1 4T-C60EN1 4T-C60EP1 4T-C65EJ1 4T-C65EL1 4T-C65EN1 4T-C65EP1 4T-C65EQ1 4T-C65ES1 4T-C65EU1 4T-C70EN1 4T-C70EP1'.split()
+          def get(u):
+              r=requests.get(u,timeout=18,headers={'User-Agent':'Mozilla/5.0'});r.raise_for_status();return r
+          def norm(s):return re.sub('[^a-z0-9]','',s.lower())
+          def html(u):
+              r=get(u);s=bs4.BeautifulSoup(r.content,'html.parser')
+              tables=[]
+              for t in s.select('table'):
+                  txt=t.get_text(' ',strip=True)
+                  if not any(x in txt for x in ['質量','重量','寸法','画面サイズ']):continue
+                  tables.append({'text':txt[:25000],'rows':[[{'text':c.get_text(' ',strip=True),'colspan':c.get('colspan','1'),'rowspan':c.get('rowspan','1')} for c in tr.find_all(['td','th'],recursive=False)] for tr in t.select('tr')]})
+              return {'url':r.url,'sha256':hashlib.sha256(r.content).hexdigest(),'title':s.title.get_text(' ',strip=True) if s.title else '', 'tables':tables,'visible_models':[m for m in M if re.search(r'(?<![A-Z0-9])'+re.escape(m)+r'(?![A-Z0-9])',s.get_text(' ',strip=True))]}
+          series={}
+          for m in M:series.setdefault(re.sub(r'^[248]T-C?\d{2}','',m).lower(),[]).append(m)
+          def one(item):
+              k,models=item;out={'series':k,'models':models,'documents':[]}
+              for suffix in ['spec/','']:
+                  u='https://jp.sharp/aquos/products/'+k+'/'+suffix
+                  try:out['documents'].append(html(u))
+                  except Exception as e:out['documents'].append({'url':u,'error':str(e)})
+              return out
+          with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:results=list(ex.map(one,series.items()))
+          verified={}
+          for a in results:
+              for m in a['models']:
+                  docs=[]
+                  for d in a['documents']:
+                      for t in d.get('tables',[]):
+                          if m in d.get('visible_models',[]) and m in t['text'] and '質量' in t['text'] and '寸法' in t['text']:docs.append(d['url'])
+                  verified[m]=list(dict.fromkeys(docs))
+          hisense=[]
+          for u in ['https://faq.hisense.co.jp/faq/show/6360?site_domain=hisense','https://faq.hisense.co.jp/faq/show/6360?back=front%2Fcategory%3Ashow&category_id=11&page=27&return_path=%2Fcategory%2Fshow%2F11%3Fpage%3D1&site_domain=hisense&sort=sort_access&sort_order=asc']:
+              try:
+                  r=get(u);s=bs4.BeautifulSoup(r.content,'html.parser');hisense.append({'url':r.url,'sha256':hashlib.sha256(r.content).hexdigest(),'text':s.get_text(' ',strip=True)[:25000],'links':[{'text':x.get_text(' ',strip=True),'url':urllib.parse.urljoin(r.url,x['href'])} for x in s.select('a[href]') if '年度' in x.get_text() or '一覧' in x.get_text() or 'pdf' in x['href'].lower()]})
+              except Exception as e:hisense.append({'url':u,'error':str(e)})
+          O.joinpath('series.json').write_text(json.dumps(results,ensure_ascii=False))
+          O.joinpath('model_map.json').write_text(json.dumps(verified,ensure_ascii=False))
+          O.joinpath('hisense_year_source.json').write_text(json.dumps(hisense,ensure_ascii=False))
+          summary={'models':len(M),'series':len(series),'series_documents_ok':sum('sha256' in d for a in results for d in a['documents']),'model_spec_table_candidates':sum(bool(x) for x in verified.values()),'missing':[m for m,x in verified.items() if not x]}
+          O.joinpath('summary.json').write_text(json.dumps(summary,ensure_ascii=False))
+          print('SUMMARY',json.dumps(summary,ensure_ascii=False))
+          print('HISENSE',json.dumps(hisense,ensure_ascii=False)[:4000])
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: START586B-tv-spec-evidence
+          path: /tmp/586b/
+          retention-days: 14
