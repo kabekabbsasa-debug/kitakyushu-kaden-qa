@@ -1,0 +1,51 @@
+name: START579C Panasonic shared right-left manual facts
+on:
+  push:
+    branches: [qa-public-577-20261216]
+    paths: ['.github/workflows/start579c-panasonic.yml']
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - run: |
+          pip install requests beautifulsoup4 pymupdf --quiet
+          mkdir -p /tmp/579c
+          python - <<'PY'
+          import requests,bs4,concurrent.futures,re,json,pathlib,urllib.parse,hashlib,fitz,subprocess,tempfile,unicodedata
+          O=pathlib.Path('/tmp/579c')
+          ms='NA-LX125AL NA-LX127AL NA-LX129AL NA-LX125BL NA-LX127BL NA-LX129BL NA-LX125CL NA-LX127CL NA-LX129CL NA-LX125DL NA-LX127DL NA-LX129DL NA-LX129EL NA-LX125FL NA-LX127FL NA-LX129FL NA-VG2600L NA-VG2700L NA-VG2800L NA-VG760L NA-VG770L NA-VG780L NA-SLX12AL NA-SLX12BL NA-SLX12FL'.split()
+          def norm(s):return unicodedata.normalize('NFKC',s)
+          def get(u):
+              r=requests.get(u,timeout=30,headers={'User-Agent':'Mozilla/5.0'});r.raise_for_status();return r
+          def one(m):
+              u='https://panasonic.jp/wash/products/'+m+'/support.html';d={'model':m,'support':u}
+              try:
+                  r=get(u);s=bs4.BeautifulSoup(r.content,'html.parser');d['support']=r.url
+                  links=[(a.get_text(' ',strip=True),urllib.parse.urljoin(r.url,a['href'])) for a in s.select('a[href]') if '.pdf' in a['href'].lower() and '取扱説明書' in a.get_text(' ',strip=True)]
+                  d['links']=links
+                  if not links:return d
+                  t,url=links[0];q=get(url);b=q.content;assert b.startswith(b'%PDF');doc=fitz.open(stream=b,filetype='pdf')
+                  d['pdf']=q.url;d['sha256']=hashlib.sha256(b).hexdigest();d['cover']=norm(doc[0].get_text())[:1500];d['pages']=[]
+                  with tempfile.TemporaryDirectory() as td:
+                      p=pathlib.Path(td)/'a.pdf';p.write_bytes(b)
+                      c=subprocess.run(['pdftotext','-layout',str(p),'-'],capture_output=True,timeout=30)
+                      pages=c.stdout.decode('utf8','replace').split('\f') if c.returncode==0 else [p.get_text(sort=True) for p in doc]
+                  for i,t in enumerate(pages):
+                      t=norm(t)
+                      if re.search(r'質\s*量',t) and re.search(r'寸\s*法',t) and re.search(r'容\s*量',t):
+                          d['pages'].append({'page':i+1,'text':t[:15000]})
+                  return d
+              except Exception as e:d['error']=str(e);return d
+          with concurrent.futures.ThreadPoolExecutor(max_workers=5) as ex:R=list(ex.map(one,ms))
+          (O/'panasonic-manuals.json').write_text(json.dumps(R,ensure_ascii=False))
+          print('RESULT',len(R),sum(bool(d.get('pages')) for d in R))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: START579C-panasonic-manuals
+          path: /tmp/579c/
+          retention-days: 14
