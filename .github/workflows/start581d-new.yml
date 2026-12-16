@@ -1,0 +1,43 @@
+name: START581D new Haier models and exact variant sources
+on:
+  push:
+    branches: [qa-public-577-20261216]
+    paths: ['.github/workflows/start581d-new.yml']
+permissions:
+  contents: read
+jobs:
+  official:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: |
+          pip install requests beautifulsoup4 -q
+          python - <<'PY'
+          import requests,bs4,concurrent.futures,json,re
+          def one(m):
+              u='https://www.haier.com/jp/washing-machines/'+m.lower()+'.shtml';v={'brand':'haier','model':m,'sources':[]}
+              try:
+                  r=requests.get(u,timeout=18,headers={'User-Agent':'Mozilla/5.0'});r.raise_for_status();s=bs4.BeautifulSoup(r.content,'html.parser')
+                  rows=[[' '.join(c.stripped_strings) for c in tr.find_all(['th','td'],recursive=False)] for tr in s.select('tr')]
+                  dl=[]
+                  for dt in s.select('dt'):
+                      dd=dt.find_next_sibling('dd')
+                      if dd:dl.append([dt.get_text(' ',strip=True),dd.get_text(' ',strip=True)])
+                  facts={}
+                  for n in s.find_all(string=lambda t:t and re.search(r'^\s*(?:洗濯|乾燥|外形寸法|総外形寸法|質量|重量|標準水量|消費電力|運転音)',t)):
+                      if len(n.strip())>65:continue
+                      for p in list(n.parents)[:4]:
+                          t=p.get_text(' ',strip=True)
+                          if len(t)<=240 and len(t)>len(n.strip()) and re.search(r'\d',t[len(n.strip()):]):facts[n.strip()]=t;break
+                  v['sources'].append({'url':r.url,'title':s.title.get_text(' ',strip=True),'h1':[h.get_text(' ',strip=True) for h in s.select('h1')],'rows':rows,'dl':dl,'facts':facts})
+              except Exception as e:v['sources'].append({'url':u,'error':str(e)})
+              return v
+          with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:R=list(ex.map(one,['JW-SD8A','JW-S8A','JW-SD6A','JW-S6A','JW-U70LK','JW-U70EA','JW-U61LK','JW-UD70MK','JW-U70MK','JW-HS70D','JW-U61MK','OBBW-60A']))
+          open('extra.json','w').write(json.dumps(R,ensure_ascii=False))
+          print([(r['model'],len(r['sources'][0].get('rows',[]))) for r in R])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: START581D-new-models
+          path: extra.json
+          retention-days: 14
