@@ -1,0 +1,82 @@
+name: START581 remaining washer official sources
+on:
+  push:
+    branches: [qa-public-577-20261216]
+    paths: ['.github/workflows/start581-washer.yml']
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - run: |
+          pip install requests beautifulsoup4 pymupdf -q
+          mkdir -p /tmp/581
+          python - <<'PY'
+          import requests,bs4,re,json,pathlib,concurrent.futures,urllib.parse,unicodedata
+          O=pathlib.Path('/tmp/581')
+          targets={
+          'haier':'JW-U50C JW-U61C JW-UD61C JW-UD70B JW-UD80B JW-GD140A JW-XD100A JW-XD80A JW-XD90A JW-C33B JW-HD100A JW-KD100A JW-U45B JW-U55B JW-U60B JW-U70B JW-UD55B JW-UD80A JW-U70LK JW-U70EA JW-U61LK JW-UD70A JW-UD70MK JW-U70MK JW-HS70D JW-U61MK OBBW-60A JW-T45SA JW-KD85B JW-LD75C JW-C33A JW-UD55A JW-U45A JW-U55A JW-U60A JW-U70A JW-FXH130A JW-FH120A JW-FP100A JW-FP80A JW-FP8B JW-TD120SA JW-TD90SA'.split(),
+          'hisense':'HW-T60J HW-T60H HW-T60E5K HW-T55J HW-T55H HW-T55F HW-T55D HW-T55C HW-T45F HW-T45D HW-T45C HW-KD80L HW-KD75L HW-KD100S HW-K70XL-W HW-K70XL-B HW-K70L HW-K70J HW-K60XL-W HW-K60XL-B HW-K60J HW-K60B HW-K55L HW-K55E HW-K55B HW-K45L HW-K45E HW-K45B HW-G75C HW-G75A HW-G70XL-W HW-G70XL-B HW-G70J HW-G60A HW-G55XL-W HW-G55XL-B HW-G55XE5W HW-G55NJ1 HW-G55EK HW-G55E4K HW-G55E2K HW-G55BK1 HW-G55B-W HW-E5504 HW-E4504 HW-DG80XH HW-DG80J HW-DG80C HW-DG80BK1 HW-DG80B HW-DG80A HW-DG75J HW-DG75C HW-DG75A HW-DG10A HW-DG100XH HW-DG1001 HW-55E4W HW-55E2W HW-DG80BK2'.split(),
+          'aqua':'AQW-S4B AQW-P7P AQW-S7P AQW-S6P AQW-S5P AQW-S4P AQW-V10RBK AQW-V9E4 AQW-V9RBK AQW-V8RBK AQW-V7E4 AQW-P7R AQW-P7RJ AQW-S7E4 AQW-S7RBK AQW-S6R AQW-KS6R AQW-S6RBK AQW-S5R AQW-S5E4 AQW-S5RBK AQW-G5RJ'.split()}
+          def get(u):
+              r=requests.get(u,timeout=15,headers={'User-Agent':'Mozilla/5.0'});r.raise_for_status();return r
+          def html(u):
+              r=get(u);s=bs4.BeautifulSoup(r.content,'html.parser')
+              rows=[]
+              for tr in s.select('tr'):
+                  v=[' '.join(c.stripped_strings) for c in tr.find_all(['th','td'],recursive=False)]
+                  if v:rows.append(v)
+              dl=[]
+              for dt in s.select('dt'):
+                  dd=dt.find_next_sibling('dd')
+                  if dd:dl.append([dt.get_text(' ',strip=True),dd.get_text(' ',strip=True)])
+              facts={}
+              for n in s.find_all(string=lambda t:t and re.search(r'^\s*(?:標準洗濯容量|洗濯・脱水容量|洗濯容量|容量|本体質量|製品質量|質量|重量|総外形寸法|外形寸法|本体寸法|幅|標準使用水量|消費電力|運転音|乾燥容量|発売日|発売時期)',t)):
+                  if len(n.strip())>65:continue
+                  for p in list(n.parents)[:4]:
+                      t=p.get_text(' ',strip=True)
+                      if len(t)<=240 and len(t)>len(n.strip()) and re.search(r'\d',t[len(n.strip()):]):facts[n.strip()]=t;break
+              links=[[a.get_text(' ',strip=True),urllib.parse.urljoin(r.url,a['href'])] for a in s.select('a[href]') if a['href']]
+              return {'url':r.url,'title':s.title.get_text(' ',strip=True) if s.title else '', 'h1':[h.get_text(' ',strip=True) for h in s.select('h1')],'rows':rows,'dl':dl,'facts':facts,'lines':[v for v in s.stripped_strings if re.search(r'発売|質量|寸法|容量|kg|mm|製造年',v)][:150],'links':links}
+          indexes=[('haier','https://www.haier.com/jp/washing-machines/'),('hisense','https://www.hisense.co.jp/washer/'),('hisense','https://www.hisense.co.jp/search-manual/result.php?type=category&word='+urllib.parse.quote('全自動洗濯機')),('aqua','https://aqua-has.com/laundry/'),('aqua','https://aqua-has.com/support/laundry/')]
+          def ix(x):
+              b,u=x
+              try:return {'brand':b,**html(u)}
+              except Exception as e:return {'brand':b,'url':u,'error':str(e)}
+          with concurrent.futures.ThreadPoolExecutor(max_workers=5) as ex:I=list(ex.map(ix,indexes))
+          O.joinpath('index.json').write_text(json.dumps(I,ensure_ascii=False))
+          more=[]
+          for b,ms in targets.items():
+              pat={'haier':r'JW-[A-Z0-9]+','hisense':r'HW-[A-Z0-9]+(?:-[WB])?','aqua':r'AQW-[A-Z0-9]+'}[b]
+              for x in I:
+                  if x['brand']!=b:continue
+                  for t,u in x.get('links',[]):
+                      for m in re.findall(pat,t.upper()):
+                          if m not in ms and (b!='aqua' or re.fullmatch(r'AQW-(?:S|P|V|VP|VX|VB)\d+[A-Z0-9]+',m)):
+                              more.append((b,m))
+          more=sorted(set(more))[:70]
+          def one(t):
+              b,m=t;slug=m.lower();v={'brand':b,'model':m,'sources':[]}
+              if b=='haier':urls=['https://www.haier.com/jp/washing-machines/'+slug+'.shtml']
+              elif b=='hisense':urls=['https://www.hisense.co.jp/washer/'+slug+'/']
+              else:urls=['https://aqua-has.com/laundry/'+slug[4:]+'/','https://aqua-has.com/product/'+slug[4:]+'/']
+              links=[u for x in I if x['brand']==b for t,u in x.get('links',[]) if m==t.strip() and '.pdf' not in u.lower()]
+              for u in list(dict.fromkeys(links+urls))[:3]:
+                  try:
+                      s=html(u);s['links']=[x for x in s['links'] if '.pdf' in x[1].lower()];v['sources'].append(s)
+                      if m in s['title']+' '.join(s['h1']) and (s['rows'] or s['dl'] or s['facts']):break
+                  except Exception as e:v['sources'].append({'url':u,'error':str(e)})
+              return v
+          alltargets=[(b,m) for b,ms in targets.items() for m in ms]+more
+          with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:R=list(ex.map(one,alltargets))
+          O.joinpath('products.json').write_text(json.dumps(R,ensure_ascii=False))
+          print('RESULT',len(R),'discovery candidates',len(more),'tables',sum(any(s.get('rows') or s.get('dl') or s.get('facts') for s in r['sources']) for r in R))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: START581-official-washer
+          path: /tmp/581/
+          retention-days: 14
