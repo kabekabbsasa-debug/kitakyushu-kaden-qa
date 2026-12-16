@@ -1,0 +1,39 @@
+name: START606 microwave alternative source and new model collection
+on:
+  push:
+    branches: [qa-public-577-20261216]
+    paths: ['.github/workflows/start606.yml']
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - run: |
+          pip -q install requests beautifulsoup4
+          mkdir -p /tmp/606
+          python - <<'PY'
+          import requests,bs4,json,pathlib,concurrent.futures,hashlib,urllib.parse as U,re
+          O=pathlib.Path('/tmp/606')
+          h='JM-17F JM-17H JM-17J JM-17K JM-FH18D JM-FH18G JM-FH18H JM-FH18J JM-FV16A JM-FVH25A JM-KNFVH25A JM-M22A JM-MH17A JM-NFVH18A JM-SNFVH24A JM-V16D JM-V16E JM-V16G'.split()
+          t='DR-D419 DR-LD20 DR-D254 DR-D269 DR-F282 DR-F323 DR-E216 DR-E852 EDR-E273 DR-F871 DR-E857 DR-E852W DR-F281W DR-4215W5 DR-4215W6 DR-4259B DR-D219W5 DR-D219W6 DR-D255W DR-D257W DR-D259B DR-D265W5 DR-D265W6 DR-D266W5 DR-D266W6 DR-D278B DR-D279B DR-F281 DR-F283 DR-E861 DR-E857B DR-E852B DR-E651 DR-E653'.split()
+          y='YRM-HF171 YRBD-HF171 PRW-F180 YRV-F230 ERL-018F ERA-020FE YRM-HF170 YRL-F180 YRS-G161V YRS-G160V YRS-F160V YRP-F180 YRP-F181TV YRP-F180V YRJ-F181V YRJ-F180V YRT-S177 YRT-S176 YRT-S175 YRL-F018 YRL-F018E YRL-F180B YRM-HF171W YRM-HF171B'.split()
+          i='MO-F1601 PMO-F1602-B PMO-F1602-W PMO-F1812-W PMG-F188-B PMG-F188-W PMG-T179-B PMG-T179-W IMB-F2202-B IMB-F2202-W KMB-F186-W KMO-F1810-B MO-FS3001-B MO-T1605-W MS-F3001-B MS-F3002-B MS-F3003-B IMB-RT17-H IMB-RT17-R IMB-RT17-WC MO-F1808-CW MO-F1808-HA KMO-T1605-B IMB-FM1805-B IMB-FM1806-B'.split()
+          def get(u):
+              try:
+                  r=requests.get(u,timeout=12,headers={'User-Agent':'Mozilla/5.0'});r.raise_for_status();s=bs4.BeautifulSoup(r.content,'html.parser')
+                  return {'requested':u,'url':r.url,'sha256':hashlib.sha256(r.content).hexdigest(),'title':s.title.get_text(' ',strip=True) if s.title else '', 'text':s.get_text('\n',strip=True)[:180000],'tables':[[[c.get_text(' ',strip=True) for c in x.find_all(['th','td'],recursive=False)] for x in tb.select('tr')] for tb in s.select('table')],'links':[[x.get_text(' ',strip=True),U.urljoin(r.url,x['href'])] for x in s.select('a[href]')]}
+              except Exception as e:return {'requested':u,'error':str(e)}
+          urls=['https://www.haier.com/jp/kitchen/'+m.lower()+'.shtml' for m in h]+['https://store.twinbird.jp/products/'+m.lower().replace('-','') for m in t]+['https://book.yamazen.co.jp/product/detail/I'+m for m in y]+['https://www.irisohyama.co.jp/products/manual/9?page='+str(j) for j in range(1,10)]+['https://www.irisohyama.co.jp/products/manual/9','https://www.irisohyama.co.jp/products/electrical-appliances/cooking-appliances/microwave-microwave-oven/']
+          urls += ['https://kadenfan.hitachi.co.jp/range/lineup/'+m+'/spec.html' for m in ['mro-s7ca','mro-s8ca']]+['https://kadenfan.hitachi.co.jp/support/range/item/'+m+'/' for m in ['MRO-S7CA','MRO-S8CA']]+['https://kadenfan.hitachi.co.jp/range/contents/takeaway/html/'+m+'.html' for m in ['mro_s7ca','mro_s8ca']]+['https://www.haier.com/jp/information/news/','https://store.twinbird.jp/collections/microwave','https://book.yamazen.co.jp/product/search/','https://prtimes.jp/main/html/rd/p/000000115.000020472.html','https://prtimes.jp/main/html/rd/p/000000130.000020472.html']
+          urls=list(dict.fromkeys(urls))
+          with concurrent.futures.ThreadPoolExecutor(max_workers=12) as ex:D=list(ex.map(get,urls))
+          (O/'specs.json').write_text(json.dumps(D,ensure_ascii=False));print('RESULT',len(D),sum('error' not in d for d in D))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: START606-microwave
+          path: /tmp/606/
+          retention-days: 14
