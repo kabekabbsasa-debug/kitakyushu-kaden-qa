@@ -1,0 +1,89 @@
+name: START581C official manual links and model date crosscheck
+on:
+  push:
+    branches: [qa-public-577-20261216]
+    paths: ['.github/workflows/start581c-washer.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: START581-official-washer
+          run-id: 49720155860
+          github-token: ${{ github.token }}
+          path: /tmp/a
+      - uses: actions/download-artifact@v4
+        with:
+          name: START581B-supplement
+          run-id: 49720260058
+          github-token: ${{ github.token }}
+          path: /tmp/b
+      - run: |
+          pip install requests beautifulsoup4 pymupdf -q
+          mkdir -p /tmp/581c
+          python - <<'PY'
+          import requests,bs4,re,json,pathlib,concurrent.futures,urllib.parse,fitz,hashlib,unicodedata
+          O=pathlib.Path('/tmp/581c');A=json.loads(pathlib.Path('/tmp/a/products.json').read_text());B=json.loads(pathlib.Path('/tmp/b/specs.json').read_text())
+          def get(u):
+              r=requests.get(u,timeout=25,headers={'User-Agent':'Mozilla/5.0'});r.raise_for_status();return r
+          def index(u):
+              try:
+                  r=get(u);s=bs4.BeautifulSoup(r.content,'html.parser')
+                  rows=[]
+                  for a in s.select('a[href]'):
+                      t=a.get_text(' ',strip=True);h=urllib.parse.urljoin(r.url,a['href'])
+                      p=a.parent
+                      for _ in range(4):
+                          if not p:break
+                          st=p.get_text(' ',strip=True)
+                          if len(st)>500:break
+                          if re.search(r'(?:HW|AQW|JW)-[A-Z0-9]+',st):
+                              t=st;break
+                          p=p.parent
+                      if '.pdf' in h.lower() or re.search(r'(?:HW|AQW|JW)-[A-Z0-9]+',t):
+                          rows.append({'text':t,'url':h})
+                  return {'url':r.url,'rows':rows}
+              except Exception as e:return {'url':u,'error':str(e)}
+          U=['https://www.hisense.co.jp/search-manual/result.php?type=category&word='+urllib.parse.quote('全自動洗濯機'),'https://aqua-has.com/support/material/','https://www.haier.com/jp/service-support/product-support/','https://www.hisense.co.jp/washer/','https://www.hisense.co.jp/support/service-end/']
+          with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:I=list(ex.map(index,U))
+          O.joinpath('indexes.json').write_text(json.dumps(I,ensure_ascii=False))
+          pairs={}
+          for x in A+B:
+              b,m=x['brand'],x['model'];key=(b,m)
+              for s in x['sources']:
+                  for t,u in s.get('links',[]):
+                      if '.pdf' in u.lower() and ('取扱説明書' in t or (b=='haier' and 'ダウンロード' in t)):pairs.setdefault(key,[]).append(u)
+          for x in I:
+              for r in x.get('rows',[]):
+                  if '.pdf' not in r['url'].lower():continue
+                  for m in re.findall(r'(?:HW|AQW|JW)-[A-Z0-9]+(?:-[WB])?',r['text']):
+                      b='hisense' if m.startswith('HW') else 'aqua' if m.startswith('AQW') else 'haier'
+                      if (b,m) in {(x['brand'],x['model']) for x in A+B}:pairs.setdefault((b,m),[]).append(r['url'])
+          urls=sorted({u for v in pairs.values() for u in v[:2] if urllib.parse.urlparse(u).hostname in ('www.hisense.co.jp','aqua-has.com','download.haier.com','www.haier.com')})
+          def pdf(u):
+              try:
+                  q=get(u);b=q.content;assert b.startswith(b'%PDF');d=fitz.open(stream=b,filetype='pdf')
+                  result={'url':u,'sha256':hashlib.sha256(b).hexdigest(),'metadata':{k:v for k,v in d.metadata.items() if k in ('creationDate','modDate','title')},'cover':d[0].get_text()[:1200],'pages':[]}
+                  for i,p in enumerate(d):
+                      t=unicodedata.normalize('NFKC',p.get_text(sort=True));flat=re.sub(r'\s+','',t)
+                      if ('質量' in flat or '重量' in flat) and ('寸法' in flat or 'サイズ' in flat) and '容量' in flat:
+                          lines=t.splitlines();keys=[k for k,l in enumerate(lines) if re.search('質量|重量|寸法|容量|水量|運転音|消費電力',l)]
+                          keep=sorted(set(k for j in keys for k in range(max(0,j-2),min(len(lines),j+6))))
+                          result['pages'].append({'page':i+1,'facts':'\n'.join(lines[k] for k in keep)})
+                  return result
+              except Exception as e:return {'url':u,'error':str(e)}
+          with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:R=list(ex.map(pdf,urls))
+          O.joinpath('manuals.json').write_text(json.dumps({'pairs':[{'brand':b,'model':m,'urls':list(dict.fromkeys(v))[:2]} for (b,m),v in pairs.items()],'docs':R},ensure_ascii=False))
+          print('RESULT',len(pairs),'manuals',len(R),'spec tables',sum(bool(x.get('pages')) for x in R),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: START581C-manual-evidence
+          path: /tmp/581c/
+          retention-days: 14
