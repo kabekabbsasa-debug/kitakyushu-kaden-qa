@@ -1,0 +1,70 @@
+name: START577B official washer supplemental research
+on:
+  push:
+    branches: [qa-public-577-20261216]
+    paths: ['.github/workflows/start577b-toshiba.yml']
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - run: |
+          python -m pip install beautifulsoup4 requests pymupdf --quiet
+          mkdir -p /tmp/577b
+          python - <<'PY'
+          import requests,concurrent.futures,bs4,json,re,pathlib,urllib.parse,fitz,hashlib
+          out=pathlib.Path('/tmp/577b')
+          models='AW-12VP3 AW-10VP3 AW-8VM3 AW-12VP2 AW-10VP2 AW-8VM2 AW-10VH1 AW-9VH1 AW-8VM1 AW-700J6 AW-TS85DHB6 AW-8DPB6Y AW-10DPBE6 AW-10DPB6Y AW-10DPBE5 AW-700J5 AW-JW10TCS AW-7GME4 AW-10DPE4 AW-700J4 AW-850DZ4 AW-9DP3 AW-8DP3 AW-10DPE3 AW-12DP3 AW-10DP3 AW-10DP3BK AW-9DH3 AW-8DH3 AW-TS85DH3 AW-7DH3 AW-10GM3 AW-700Z2 AW-700J2 AW-7GM2 AW-6GA2 AW-5GA2 AW-7GME2 AW-45GA2 AW-12DP2 AW-10DP2 AW-10DPE2 AW-10DP2BK AW-7DH2 AW-6DH2 AW-9DH2 AW-8DH2 AW-8DH2BK AW-7GM1 AW-6GM1 AW-5GA1 AW-7GME1 AW-7GM1BK AW-TS85DH1 AW-10DP1 AW-10DP1BK AW-10DPE1 AW-12DP1 AW-9DH1 AW-8DH1 AW-8DH1BK AW-7DH1 AW-6DH1'.split()
+          base='https://www.toshiba-living.jp/'
+          def get(u):
+              r=requests.get(u,timeout=30,headers={'User-Agent':'Mozilla/5.0 (compatible; product specification research)'})
+              r.raise_for_status();return r
+          def index(args):
+              cat,i=args
+              u=base+'search_category_list.php?C=3&S=2&I='+str(i)+'&sc2='+str(cat)+'&m%5B0%5D=1&q%5B0%5D=AW'
+              try:
+                  r=get(u);s=bs4.BeautifulSoup(r.content,'html.parser');rows=[]
+                  for tr in s.find_all('tr'):
+                      vals=[' '.join(td.stripped_strings) for td in tr.find_all('td')]
+                      for m in models:
+                          if m in vals:
+                              a=tr.find('a',href=re.compile('rev.php'))
+                              rows.append({'model':m,'cells':vals,'index':r.url,'manual':urllib.parse.urljoin(r.url,a['href']) if a else None})
+                  return rows
+              except Exception as e:return [{'error':str(e),'index':u}]
+          with concurrent.futures.ThreadPoolExecutor(max_workers=5) as ex: groups=list(ex.map(index,[(141,i) for i in range(0,200,25)]+[(140,i) for i in range(0,75,25)]))
+          rows=[x for g in groups for x in g];(out/'index.json').write_text(json.dumps(rows,ensure_ascii=False,indent=2))
+          found={r['model']:r for r in rows if 'model' in r};print('INDEX_MODELS',len(found),sorted(set(models)-set(found)),flush=True)
+          def manual(r):
+              m=r['model'];u=r['manual']
+              if not u:return {'model':m,'error':'no link'}
+              try:
+                  q=get(u)
+                  if not q.content.startswith(b'%PDF'):
+                      s=bs4.BeautifulSoup(q.content,'html.parser')
+                      a=s.find('a',href=re.compile(r'\.pdf(?:$|\?)',re.I))
+                      if not a:return {'model':m,'url':q.url,'error':'not PDF','text':s.get_text(' ',strip=True)[:500]}
+                      q=get(urllib.parse.urljoin(q.url,a['href']))
+                  assert q.content.startswith(b'%PDF')
+                  doc=fitz.open(stream=q.content,filetype='pdf')
+                  pages=[]
+                  for i,p in enumerate(doc):
+                      t=p.get_text(sort=True)
+                      if i<2 or ('仕様' in t and ('質量' in t or '外形寸法' in t)) or ('標準洗濯容量' in t and 'kg' in t):
+                          pages.append({'page':i+1,'text':t})
+                          if i>=2 and ('質量' in t or '外形寸法' in t):
+                              p.get_pixmap(matrix=fitz.Matrix(1,1)).save(str(out/(m+'-p'+str(i+1)+'.png')))
+                  return {'model':m,'url':q.url,'sha256':hashlib.sha256(q.content).hexdigest(),'pages_total':len(doc),'pages':pages}
+              except Exception as e:return {'model':m,'url':u,'error':str(e)}
+          with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex: R=list(ex.map(manual,found.values()))
+          (out/'manuals.json').write_text(json.dumps(R,ensure_ascii=False,indent=2))
+          print('MANUAL_RESULTS',[(r['model'],len(r.get('pages',[])),r.get('error')) for r in R],flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: START577B-official-manual-specs
+          path: /tmp/577b/
+          retention-days: 14
