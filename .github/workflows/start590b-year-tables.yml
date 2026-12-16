@@ -1,0 +1,67 @@
+name: START590B official launch year tables and supplementary manuals
+on:
+  push:
+    branches: [qa-public-577-20261216]
+    paths: ['.github/workflows/start590b-year-tables.yml']
+permissions:
+  contents: read
+jobs:
+  sources:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - run: |
+          pip install requests beautifulsoup4 pymupdf -q
+          mkdir -p /tmp/590b
+          python - <<'PY'
+          import requests,bs4,re,json,pathlib,concurrent.futures,urllib.parse as up,fitz,hashlib
+          O=pathlib.Path('/tmp/590b')
+          U=['https://service.hisense.co.jp/faq/6350?site_domain=hisense','https://service.hisense.co.jp/faq/6360?site_domain=hisense','https://www.hisense.co.jp/dl/pdf/refrigerator/hr-a45s/catalog.pdf','https://www.hisense.co.jp/upload/%E5%86%B7%E8%94%B5%E5%BA%AB%20catalog_2021_11.pdf','https://www.hisense.co.jp/dl/pdf/refrigerator/hr-d1303/catalog.pdf','https://www.hisense.co.jp/upload/%E6%B4%97%E6%BF%AF%E6%A9%9F_catalog.pdf','https://www.hisense.co.jp/refrigerator/hr-d260kw/assets/pdf/size.pdf','https://www.hisense.co.jp/refrigerator/hr-d260kw/assets/pdf/function_manual.pdf','https://www.hisense.co.jp/news/detail.php?id=75&news_category_id=1','https://www.atpress.ne.jp/news/640445','https://www.atpress.ne.jp/news/283076','https://www.hisense.co.jp/support/jmoss/','https://www.hisense.co.jp/refrigerator/hr-fh50s/d4.php','https://www.hisense.co.jp/search-manual/','https://www.ksdenki.com/item?sku=4571526732639']
+          U+=['https://cache.ymall.jp/image/ymdweb/pc/common/pdf/y-select/201/'+n+'.pdf' for n in ['YWMT45L_T55L','YWMT60L_T70L','YWMTV80L_TV90L','YWMTV100M']]
+          def get(u):r=requests.get(u,timeout=20,headers={'User-Agent':'Mozilla/5.0'});r.raise_for_status();return r
+          def one(t):
+              i,u=t
+              try:
+                  r=get(u);out={'url':r.url,'sha256':hashlib.sha256(r.content).hexdigest()}
+                  if r.content.startswith(b'%PDF'):
+                      d=fitz.open(stream=r.content,filetype='pdf');out['pages']=[]
+                      for j,p in enumerate(d):
+                          s=p.get_text(sort=True)
+                          if j==0 or re.search(r'仕様|質量|重量|発売',s):
+                              out['pages'].append({'page':j+1,'text':s[:25000]})
+                              if j==0 or re.search(r'仕様一覧|標準洗濯容量|品番.*HR-D260KW',s):
+                                  p.get_pixmap(matrix=fitz.Matrix(1.6,1.6)).save(str(O/f'doc{i}-{j+1}.png'))
+                      return out
+                  s=bs4.BeautifulSoup(r.content,'html.parser')
+                  out['text']=s.get_text(' ',strip=True)[:90000]
+                  out['forms']=[str(f)[:10000] for f in s.select('form')]
+                  out['rows']=[[' '.join(c.stripped_strings) for c in tr.find_all(['th','td'],recursive=False)] for tr in s.select('tr')]
+                  out['links']=[[a.get_text(' ',strip=True),up.urljoin(r.url,a['href'])] for a in s.select('a[href]')]
+                  if i<2:
+                      out['images']=[]
+                      for k,im in enumerate(s.select('img')):
+                          src=im.get('src') or im.get('data-src')
+                          if not src:continue
+                          v=up.urljoin(r.url,src)
+                          out['images'].append({'url':v,'alt':im.get('alt'),'tag':str(im)[:500]})
+                          try:
+                              if v.startswith('http'):
+                                  a=get(v)
+                                  if len(a.content)>10000 and len(a.content)<10000000:
+                                      typ=a.headers.get('content-type','')
+                                      ext='png' if 'png' in typ else 'jpg' if 'jpeg' in typ else 'webp' if 'webp' in typ else 'bin'
+                                      (O/f'faq{i}-{k}.{ext}').write_bytes(a.content)
+                          except Exception as e:out['images'][-1]['error']=str(e)
+                      (O/f'faq{i}.html').write_bytes(r.content)
+                  return out
+              except Exception as e:return {'url':u,'error':str(e)}
+          with concurrent.futures.ThreadPoolExecutor(max_workers=10) as ex:R=list(ex.map(one,enumerate(U)))
+          (O/'facts.json').write_text(json.dumps(R,ensure_ascii=False))
+          print('RESULT',len(R),sum('error' not in x for x in R),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: START590B-year-tables
+          path: /tmp/590b/
+          retention-days: 14
