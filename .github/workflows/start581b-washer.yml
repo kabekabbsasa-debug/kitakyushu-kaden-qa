@@ -1,0 +1,53 @@
+name: START581B exact specification and publication-date recovery
+on:
+  push:
+    branches: [qa-public-577-20261216]
+    paths: ['.github/workflows/start581b-washer.yml']
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - run: |
+          pip install requests beautifulsoup4 -q
+          mkdir -p /tmp/581b
+          python - <<'PY'
+          import requests,bs4,re,json,pathlib,concurrent.futures,urllib.parse
+          O=pathlib.Path('/tmp/581b')
+          H='HW-T60J HW-T60H HW-T60E5K HW-T55J HW-T55H HW-T55F HW-T55D HW-T55C HW-T45F HW-T45D HW-T45C HW-KD80L HW-KD75L HW-KD100S HW-K70XL-W HW-K70XL-B HW-K70L HW-K70J HW-K60XL-W HW-K60XL-B HW-K60J HW-K60B HW-K55L HW-K55E HW-K55B HW-K45L HW-K45E HW-K45B HW-G75C HW-G75A HW-G70XL-W HW-G70XL-B HW-G70J HW-G60A HW-G55XL-W HW-G55XL-B HW-G55XE5W HW-G55NJ1 HW-G55EK HW-G55E4K HW-G55E2K HW-G55BK1 HW-G55B-W HW-E5504 HW-E4504 HW-DG80XH HW-DG80J HW-DG80C HW-DG80BK1 HW-DG80B HW-DG80A HW-DG75J HW-DG75C HW-DG75A HW-DG10A HW-DG100XH HW-DG1001 HW-55E4W HW-55E2W HW-DG80BK2 HW-K80L'.split()
+          A='AQW-S4B AQW-P7P AQW-S7P AQW-S6P AQW-S5P AQW-S4P AQW-V10RBK AQW-V9E4 AQW-V9RBK AQW-V8RBK AQW-V7E4 AQW-P7R AQW-P7RJ AQW-S7E4 AQW-S7RBK AQW-S6R AQW-KS6R AQW-S6RBK AQW-S5R AQW-S5E4 AQW-S5RBK AQW-G5RJ'.split()
+          def get(u):
+              r=requests.get(u,timeout=18,headers={'User-Agent':'Mozilla/5.0'});r.raise_for_status();return r,bs4.BeautifulSoup(r.content,'html.parser')
+          def parse(u):
+              r,s=get(u);facts={}
+              for n in s.find_all(string=lambda t:t and re.fullmatch(r'\s*(総外形寸法.*|本体質量|容量|標準使用水量.*|定格消費電力.*|消費電力量.*|運転音.*|設置可能防水.*|標準コース.*|ボディ幅|本体幅)\s*',t)):
+                  for p in list(n.parents)[:5]:
+                      t=p.get_text(' ',strip=True)
+                      if len(t)<=250 and len(t)>len(n.strip()) and re.search(r'\d',t[len(n.strip()):]):facts[n.strip()]=t;break
+              return {'url':r.url,'title':s.title.get_text(' ',strip=True) if s.title else '', 'rows':[[' '.join(c.stripped_strings) for c in tr.find_all(['th','td'],recursive=False)] for tr in s.select('tr')], 'facts':facts,'links':[[a.get_text(' ',strip=True),urllib.parse.urljoin(r.url,a['href'])] for a in s.select('a[href]')],'dates':[[x.get('property') or x.get('name'),x.get('content')] for x in s.select('meta[property*="published"],meta[name*="date"],meta[property*="modified"]')]}
+          def one(t):
+              b,m=t;v={'brand':b,'model':m,'sources':[]}
+              urls=['https://www.hisense.co.jp/washer/'+m.lower()+'/d1.php'] if b=='hisense' else ['https://aqua-has.com/product/'+m[4:].lower()+'/','https://aqua-has.com/laundry/'+m[4:].lower()+'/']
+              for u in urls:
+                  try:
+                      s=parse(u);s['links']=[x for x in s['links'] if '.pdf' in x[1].lower()];v['sources'].append(s)
+                  except Exception as e:v['sources'].append({'url':u,'error':str(e)})
+              return v
+          with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:R=list(ex.map(one,[('hisense',m) for m in H]+[('aqua',m) for m in A]))
+          O.joinpath('specs.json').write_text(json.dumps(R,ensure_ascii=False))
+          U=['https://aqua-has.com/laundry/old-laundry/','https://www.hisense.co.jp/support/jmoss/','https://service.hisense.co.jp/faq/11058','https://faq.hisense.co.jp/faq/show/11063?category_id=2&site_domain=hisense','https://faq.hisense.co.jp/faq/show/11064?category_id=2&site_domain=hisense']
+          def idx(u):
+              try:return parse(u)
+              except Exception as e:return {'url':u,'error':str(e)}
+          with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:Q=list(ex.map(idx,U))
+          O.joinpath('indexes.json').write_text(json.dumps(Q,ensure_ascii=False))
+          print('RESULT',len(R),sum(any(s.get('rows') or s.get('facts') for s in x['sources']) for x in R))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: START581B-supplement
+          path: /tmp/581b/
+          retention-days: 14
