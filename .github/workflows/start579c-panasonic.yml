@@ -12,6 +12,7 @@ jobs:
     steps:
       - run: |
           pip install requests beautifulsoup4 pymupdf --quiet
+          if ! command -v pdftotext >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils; fi
           mkdir -p /tmp/579c
           python - <<'PY'
           import requests,bs4,concurrent.futures,re,json,pathlib,urllib.parse,hashlib,fitz,subprocess,tempfile,unicodedata
