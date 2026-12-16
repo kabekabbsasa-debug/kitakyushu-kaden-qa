@@ -1,0 +1,37 @@
+name: START593C Toshiba exact specification and launch evidence
+on:
+  push:
+    branches: [qa-public-577-20261216]
+    paths: ['.github/workflows/start593c-toshiba.yml']
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: |
+          pip -q install requests beautifulsoup4
+          mkdir -p /tmp/593c
+          python - <<'PY'
+          import requests,bs4,re,json,pathlib,concurrent.futures,urllib.parse as U,hashlib
+          O=pathlib.Path('/tmp/593c')
+          def get(u):
+              try:
+                  r=requests.get(u,timeout=12,headers={'User-Agent':'Mozilla/5.0'});r.raise_for_status();s=bs4.BeautifulSoup(r.content,'html.parser')
+                  return {'url':r.url,'sha256':hashlib.sha256(r.content).hexdigest(),'title':s.title.get_text(' ',strip=True) if s.title else '', 'text':s.get_text('\n',strip=True)[:180000],'rows':[[c.get_text(' ',strip=True) for c in a.find_all(['th','td'],recursive=False)] for a in s.select('tr')],'links':[[a.get_text(' ',strip=True),U.urljoin(r.url,a['href'])] for a in s.select('a[href]')]}
+              except Exception as e:return {'url':u,'error':str(e)}
+          T='GR-A36SV GR-A36SC GR-A33SC GR-A29SC GR-A18BP GR-A16BP GR-W17BS GR-W15BS GR-W29SC GR-V17BS GR-V15BS GR-U17BS GR-U15BS GR-T17BS GR-T15BS GR-V500GTM'.split()
+          U1=['https://www.toshiba-living.jp/search_category_list.php?sc2=105','https://www.toshiba-living.jp/search_category_list.php?sc2=141','https://www.toshiba-living.jp/search_name_list.php?C=1&I=275&S=2&m%5B0%5D=1&q%5B0%5D=GR']
+          U1+=['https://www.toshiba-living.jp/search_category_list.php?C=1&I='+str(n)+'&S=2&sc2=105' for n in [25,50,75]]
+          U1+=['https://www.toshiba-living.jp/search_name_list.php?C=2&I=625&S=1&m%5B0%5D=1&q%5B0%5D=GR','https://www.toshiba-lifestyle.com/jp/refrigerators/lineup/','https://www.toshiba-lifestyle.com/jp/laundries/','https://www.toshiba-living.jp/search_category_list.php?C=3&I=75&S=2&sc2=141']
+          with concurrent.futures.ThreadPoolExecutor(max_workers=10) as e:I=list(e.map(get,U1));R=list(e.map(get,['https://www.toshiba-lifestyle.com/jp/refrigerators/'+m.lower()+'/spec/' for m in T]))
+          (O/'indexes.json').write_text(json.dumps(I,ensure_ascii=False));(O/'records.json').write_text(json.dumps([{'model':m,'source':s} for m,s in zip(T,R)],ensure_ascii=False))
+          print('RESULT',len(T),sum('error' not in x for x in R),flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: START593C-toshiba-exact
+          path: /tmp/593c/
+          retention-days: 14
