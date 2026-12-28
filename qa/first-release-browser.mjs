@@ -15,13 +15,14 @@ const ac=['/aircon','/yahatanishi-aircon','/nakama-aircon','/nogata-aircon','/ai
 const filterPath='/results?category=aircon#verified-purchase-prices';
 const direct='/model/aircon/toshiba/ras-h221m';
 if(restored)paths.push(...ac.slice(2),direct,'/model/aircon/hitachi/ras-jt22ne3','/model/washing-machine/aqua/aqw-p7a','/model/washing-machine/aqua/aqw-s7r',filterPath);
+const changed=r.request_id.startsWith('r611-')?['/','/aircon','/yahatanishi-aircon','/refrigerator','/washing-machine','/drum-washing-machine','/television']:[];
 const out=[];
 try{
  for(const width of [320,390,430,1280]){
   const ctx=await b.newContext({viewport:{width,height:844},deviceScaleFactor:1,isMobile:width<600,hasTouch:width<600,locale:'ja-JP',serviceWorkers:'block'});
   await ctx.route('**/*',route=>new URL(route.request().url()).origin===r.origin&&['GET','HEAD'].includes(route.request().method())?route.continue():route.abort());
   const p=await ctx.newPage();
-  for(const path of width===390?paths:['/','/television','/blu-ray-recorder','/models','/contact','/model/aircon/mitsubishi/msz-gv2223',...(restored?['/aircon',direct,'/results','/yahatanishi-aircon']:[])]){
+  for(const path of width===390?paths:['/','/television','/blu-ray-recorder','/models','/contact','/model/aircon/mitsubishi/msz-gv2223',...changed.slice(3,6),...(restored?['/aircon',direct,'/results','/yahatanishi-aircon']:[])]){
    const row={engine,width,path,errors:[]},errors=[],failed=[];
    const err=e=>errors.push(String(e.message).slice(0,160)),resp=x=>{if(new URL(x.url()).origin===r.origin&&x.status()>=400)failed.push([x.status(),new URL(x.url()).pathname]);};
    p.on('pageerror',err);p.on('response',resp);
@@ -31,6 +32,29 @@ try{
     assert(await p.title());assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'overflow');
     if(restored){
     p.setDefaultTimeout(7500);
+    if(changed.includes(path)){
+      const hero=p.locator('main > section').first();
+      await p.evaluate(()=>document.fonts.ready.then(()=>true));
+      const faq=hero.locator('nav.kk-choices a');
+      assert.equal(await faq.count(),path==='/'?4:2);
+      const first=await hero.evaluate(el=>{
+       const find=s=>el.querySelector(s),pos=e=>Math.round(e.getBoundingClientRect().bottom);
+       return {tel:pos(find('a[href^="tel:"]')),line:pos(find('a[href^="https://lin.ee/"]')),nav:pos(find('nav.kk-choices')),body:document.body.scrollHeight,folds:document.querySelectorAll('.kk-extra').length}
+      });row.first=first;
+      if(width===390||width===320||width===1280)await p.screenshot({path:dir+'/'+engine+'-'+width+'-'+(path.slice(1)||'home')+'.png'});
+      for(const el of await hero.locator('nav.kk-choices a,a[href^="tel:"],a[href^="https://lin.ee/"]').all()){
+       const box=await el.boundingBox();assert(box&&box.height>=44,'tap size '+await el.innerText());
+       const href=await el.getAttribute('href');
+       if(href.startsWith('#'))assert(await p.evaluate(id=>!!document.getElementById(id),href.slice(1)),href);
+      }
+      if(width===390)assert(Math.max(first.line,first.tel,first.nav)<776,JSON.stringify(first));
+      for(const d of await p.locator('main details.kk-extra').all()){
+       const sum=d.locator(':scope > summary');assert(await sum.isVisible());await sum.evaluate(el=>el.click());
+       assert(await d.evaluate(el=>el.open&&document.documentElement.scrollWidth<=innerWidth+1),'fold overflow '+await sum.innerText());
+       await sum.evaluate(el=>el.click());assert(!await d.evaluate(el=>el.open));
+      }
+      row.quick=true;
+    }
     if(ac.includes(path)){
       const panel=p.locator('.ac-start');
       assert.equal(await panel.count(),1);assert(await panel.isVisible());
