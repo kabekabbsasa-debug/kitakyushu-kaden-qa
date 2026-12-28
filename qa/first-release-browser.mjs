@@ -11,13 +11,17 @@ const paths=['/','/aircon','/refrigerator','/washing-machine','/drum-washing-mac
 const restored=r.expected_models===6981;
 if(restored)paths.push(...["/model/aircon/corona/csh-b22cr","/model/aircon/mitsubishi-heavy/srk2223r","/model/aircon/haier/jaa-cs224a","/model/aircon/hisense/ha-s40g2-w","/model/television/hisense/75u98s","/model/microwave/hitachi/mro-s7ca","/model/blu-ray-recorder/panasonic/dmr-4x410","/model/drum-washing-machine/hisense/hwf-b90ss-w","/case-aqua-aqw-s7e4-yahatanishi","/case-hitachi-ras-wm40k2e8-yahatanishi","/case-toshiba-ras-e221e1d-yahatanishi"]);
 if(restored)paths.push('/results','/yahatanishi-aircon','/yahatanishi-washing-machine','/yahatanishi-kaden');
+const ac=['/aircon','/yahatanishi-aircon','/nakama-aircon','/nogata-aircon','/aircon-multiple','/aircon-removal','/broken-aircon'];
+const filterPath='/results?category=aircon#verified-purchase-prices';
+const direct='/model/aircon/toshiba/ras-h221m';
+if(restored)paths.push(...ac.slice(2),direct,'/model/aircon/hitachi/ras-jt22ne3','/model/washing-machine/aqua/aqw-p7a','/model/washing-machine/aqua/aqw-s7r',filterPath);
 const out=[];
 try{
  for(const width of [320,390,430,1280]){
   const ctx=await b.newContext({viewport:{width,height:844},deviceScaleFactor:1,isMobile:width<600,hasTouch:width<600,locale:'ja-JP',serviceWorkers:'block'});
   await ctx.route('**/*',route=>new URL(route.request().url()).origin===r.origin&&['GET','HEAD'].includes(route.request().method())?route.continue():route.abort());
   const p=await ctx.newPage();
-  for(const path of width===390?paths:['/','/television','/blu-ray-recorder','/models','/contact','/model/aircon/mitsubishi/msz-gv2223',...(restored?['/results','/yahatanishi-aircon']:[])]){
+  for(const path of width===390?paths:['/','/television','/blu-ray-recorder','/models','/contact','/model/aircon/mitsubishi/msz-gv2223',...(restored?['/aircon',direct,'/results','/yahatanishi-aircon']:[])]){
    const row={engine,width,path,errors:[]},errors=[],failed=[];
    const err=e=>errors.push(String(e.message).slice(0,160)),resp=x=>{if(new URL(x.url()).origin===r.origin&&x.status()>=400)failed.push([x.status(),new URL(x.url()).pathname]);};
    p.on('pageerror',err);p.on('response',resp);
@@ -26,6 +30,31 @@ try{
     assert.equal(response.status(),200);if(production)assert.doesNotMatch(response.headers()['x-robots-tag']||'',/noindex/i);else assert.match(response.headers()['x-robots-tag']||'',/noindex/i);
     assert(await p.title());assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'overflow');
     if(restored){
+    p.setDefaultTimeout(7500);
+    if(ac.includes(path)){
+      const panel=p.locator('.ac-start');
+      assert.equal(await panel.count(),1);assert(await panel.isVisible());
+      for(const prefix of ['tel:','https://lin.ee/']){
+        const a=panel.locator('a[href^="'+prefix+'"]');assert(await a.isVisible());
+        assert((await a.boundingBox()).height>=44);
+      }
+      if(width===390&&['/aircon','/yahatanishi-aircon'].includes(path)){
+       await panel.scrollIntoViewIfNeeded();await p.screenshot({path:dir+'/'+engine+'-'+path.slice(1)+'.png'});
+      }
+      await panel.locator('summary').click();
+      const box=panel.locator('textarea');assert(await box.isVisible());
+      assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+      await p.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.__localCopy=text}}}));
+      await panel.locator('.ac-copy').click();
+      await p.waitForFunction(()=>window.__localCopy?.length>10,undefined,{timeout:3000});
+      assert.equal(await p.evaluate(()=>window.__localCopy),await box.inputValue());
+      assert(await p.evaluate(()=>!JSON.stringify(window.dataLayer||[]).includes(window.__localCopy)));
+      await p.evaluate(()=>{navigator.clipboard.writeText=async()=>{throw Error('blocked')}});
+      await panel.locator('.ac-copy').click();
+      assert(await box.evaluate(b=>b.selectionStart===0&&b.selectionEnd===b.value.length));
+      await panel.locator('summary').click();row.consult=true;
+    }
+    if(path===filterPath){assert.match(await p.locator('#case-result-count').textContent(),/^43件/);row.filtered=true;}
     const examples=[
      ['RAS-WM40K2E8(W)','12,000円','case-hitachi-ras-wm40k2e8-yahatanishi'],
      ['RAS-E221E1D(W)','500円','case-toshiba-ras-e221e1d-yahatanishi'],
@@ -52,8 +81,30 @@ try{
      assert(measurement.single&&measurement.tags===1&&measurement.valid&&measurement.clean,JSON.stringify(measurement));
      assert.deepEqual(measurement.types,['phone','line',...(measurement.form?['contact_form_open']:[]),...(measurement.prep?['assessment_prep_click']:[])]);
      row.ga4=measurement.types;
+     const block=p.locator('.local-trade,.trade-more');
+     assert.equal(await block.count(),1);assert(await block.isVisible());
+     const kind=await block.getAttribute('data-relation')||'list';
+     const first=p.locator('.trade-row,.trade-more').first();
+     if(path===direct){
+       assert.equal(kind,'exact');assert.match(await block.innerText(),/4,000円/);
+       assert.equal(await first.getAttribute('href'),'/results#km-toshiba-h221m');
+     }
+     if(path.endsWith('/ras-jt22ne3')){
+       assert.equal(kind,'comparable');const s=await block.innerText();
+       for(const x of ['2.2kW','12,000円','7,000円','型番未確認','この型番での成約は確認できていません'])assert(s.includes(x));
+     }
+     if(path.endsWith('/aqw-p7a')){assert.equal(kind,'comparable');assert.match(await block.innerText(),/5,000円/);}
+     if(path.endsWith('/aqw-s7r')){assert.equal(kind,'base');assert.match(await block.innerText(),/4,000円/);}
+     if(path.endsWith('/msz-gv2223')){assert.equal(kind,'list');assert.equal(await first.getAttribute('href'),filterPath);}
+     if(width===390&&[direct,'/model/aircon/hitachi/ras-jt22ne3'].includes(path)){
+       await block.scrollIntoViewIfNeeded();await p.screenshot({path:dir+'/'+engine+'-'+path.split('/').pop()+'.png'});
+     }
+     const event=await first.evaluate(a=>{const n=window.dataLayer.length;a.click();return Array.from(window.dataLayer).slice(n).find(e=>e[1]==='model_case_click')?.[2]});
+     assert.equal(event?.case_relation,kind);assert.equal(event.page_path,path);
+     row.relation=kind;
     }
     if(path==='/results'){
+     assert.equal(await p.locator('a.trade-return[href^="/model/"]').count(),20);
      const cards=p.locator('article.case-card');
      assert.equal(await cards.count(),90);
      const count=p.locator('#case-result-count');
@@ -94,6 +145,11 @@ try{
       await p.fill('#model-query',q);
       const a=p.locator('#kdc-actual-model-records a[href="/'+id+'"]');
       await a.waitFor({timeout:4000});assert((await p.locator('#kdc-actual-model-records').innerText()).includes(amount));
+     }
+     for(const [q,id] of [['RAS-H221M','km-toshiba-h221m'],['40V35N','yahatanishi-regza40']]){
+       await p.fill('#model-query',q);
+       await p.locator('#kdc-actual-model-records a[href="/results#'+id+'"]').first().waitFor({timeout:4000});
+       await p.locator('#kdc-actual-model-records a[href^="/model/"]').first().waitFor({timeout:4000});
      }
      await p.fill('#model-query','');
     }
