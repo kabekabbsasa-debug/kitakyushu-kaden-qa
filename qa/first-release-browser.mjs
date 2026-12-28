@@ -8,6 +8,8 @@ const engine=process.env.QA_ENGINE;assert(['chromium','webkit'].includes(engine)
 const b=await ({chromium,webkit})[engine].launch();
 const dir='first-release-evidence';fs.mkdirSync(dir,{recursive:true});
 const paths=['/','/aircon','/refrigerator','/washing-machine','/drum-washing-machine','/television','/blu-ray-recorder','/models','/contact','/estimate-prep','/model/aircon/mitsubishi/msz-gv2223','/model/aircon/hitachi/ras-xc2226s','/model/refrigerator/panasonic/nr-e41ex1','/model/washing-machine/sharp/es-ge5k','/model/drum-washing-machine/panasonic/na-lx129el','/model/television/sharp/4t-c50ch1','/model/blu-ray-recorder/sharp/2b-c10gw1'];
+const restored=r.expected_models===6981;
+if(restored)paths.push(...["/model/aircon/corona/csh-b22cr","/model/aircon/mitsubishi-heavy/srk2223r","/model/aircon/haier/jaa-cs224a","/model/aircon/hisense/ha-s40g2-w","/model/television/hisense/75u98s","/model/microwave/hitachi/mro-s7ca","/model/blu-ray-recorder/panasonic/dmr-4x410","/model/drum-washing-machine/hisense/hwf-b90ss-w","/case-aqua-aqw-s7e4-yahatanishi","/case-hitachi-ras-wm40k2e8-yahatanishi","/case-toshiba-ras-e221e1d-yahatanishi"]);
 const out=[];
 try{
  for(const width of [320,390,430,1280]){
@@ -28,7 +30,7 @@ try{
      for(let i=0;i<6;i++){const d=prices.nth(i),s=d.locator('summary');if(!(await d.evaluate(e=>e.open)))await s.click();assert(await d.evaluate(e=>e.open));assert.equal(await d.locator('tbody tr').count(),path==='/television'?9:5);assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await s.click();assert(!(await d.evaluate(e=>e.open)));}
     }
     if(path==='/models'){
-     const input=p.locator('#model-query');for(const [q,expected] of [['MSZ-GV2223','/model/aircon/mitsubishi/msz-gv2223'],['4T-C50CH1','/model/television/sharp/4t-c50ch1'],['2B-C10GW1','/model/blu-ray-recorder/sharp/2b-c10gw1'],['NR-E41EX1','/model/refrigerator/panasonic/nr-e41ex1'],['ES-GE5K','/model/washing-machine/sharp/es-ge5k']]){
+     const input=p.locator('#model-query');for(const [q,expected] of [['MSZ-GV2223','/model/aircon/mitsubishi/msz-gv2223'],['4T-C50CH1','/model/television/sharp/4t-c50ch1'],['2B-C10GW1','/model/blu-ray-recorder/sharp/2b-c10gw1'],['NR-E41EX1','/model/refrigerator/panasonic/nr-e41ex1'],['ES-GE5K','/model/washing-machine/sharp/es-ge5k'],...(restored&&width===390?[["CSH-B22CR","/model/aircon/corona/csh-b22cr"],["SRK2223R","/model/aircon/mitsubishi-heavy/srk2223r"],["JAA-CS224A","/model/aircon/haier/jaa-cs224a"],["HA-S40G2-W","/model/aircon/hisense/ha-s40g2-w"],["75U98S","/model/television/hisense/75u98s"],["MRO-S7CA","/model/microwave/hitachi/mro-s7ca"],["DMR-4X410","/model/blu-ray-recorder/panasonic/dmr-4x410"],["HWF-B90SS-W","/model/drum-washing-machine/hisense/hwf-b90ss-w"]]:[])]){
       await input.fill(q);await p.locator('.model-result-primary[href="'+expected+'"]').first().waitFor({timeout:45000});
      }
      await input.fill('ZZZ-NONEXISTENT-TEST');await p.waitForFunction(()=>document.querySelector('#model-status').textContent.includes('一致する掲載型番はありません'));
@@ -40,6 +42,9 @@ try{
     if(path.startsWith('/model/')){
      assert.equal(await p.locator('meta[name="robots"]').getAttribute('content'),'index,follow');
      const x=p.locator('[data-kdc-check]');assert(await x.locator('button[type=submit]').isEnabled());
+     if(restored&&width===390&&/mro-s7ca|75u98s|dmr-4x410|csh-b22cr/.test(path)){
+       await x.locator('button[type=submit]').click();assert((await x.locator('textarea').inputValue()).includes(path.split('/').pop().toUpperCase()));await x.getByRole('button',{name:'1件目を削除'}).click();assert.equal(await x.locator('textarea').inputValue(),'');
+     }
      if(path.endsWith('/msz-gv2223')){
       for(const [k,v] of Object.entries({year:'2026',state:'good',parts:'yes',access:'normal',region:'yahatanishi'}))await x.locator('select[name="'+k+'"]').selectOption(v);
       assert((await x.locator('[data-result]').innerText()).includes('14,000円'));
