@@ -35,6 +35,14 @@ try{
     if(changed.includes(path)){
       const hero=p.locator('main > section').first();
       await p.evaluate(()=>document.fonts.ready.then(()=>true));
+      const photos={'/refrigerator':['case-yahatanishi-hitachi-r-v32tv-img_5752.webp','11,000円','/case-hitachi-r-v32tv-yahatanishi'],'/television':['case-moji-sharp-4t-c50ch1-img_5754.webp','5,000円','/case-sharp-4t-c50ch1-moji'],'/washing-machine':['aqua-front.webp','5,000円','/case-aqua-aqw-s7e4-yahatanishi']};
+      if(photos[path]){
+       const [file,price,to]=photos[path];
+       const img=hero.locator('.subhero-image img');
+       assert(await img.evaluate((el,f)=>el.naturalWidth>0&&el.currentSrc.endsWith('/'+f),file));
+       const proof=hero.locator('a.kk-example');
+       assert.equal(await proof.getAttribute('href'),to);assert((await proof.innerText()).includes(price));row.photo=true;
+      }
       const faq=hero.locator('nav.kk-choices a');
       assert.equal(await faq.count(),path==='/'?4:2);
       const first=await hero.evaluate(el=>{
