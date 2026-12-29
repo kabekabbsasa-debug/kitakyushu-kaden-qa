@@ -407,6 +407,79 @@ try{
   }
  }
 
+ if(/^r636-/.test(r.request_id)){
+  for(const width of [390,320,1280,375,430])for(const js of [true,false]){
+   const c=await b.newContext({viewport:{width,height:860},locale:'ja-JP',isMobile:width<700,hasTouch:width<700,javaScriptEnabled:js,reducedMotion:'reduce',serviceWorkers:'block'});
+   await c.route('**/*',route=>new URL(route.request().url()).origin===r.origin&&['GET','HEAD'].includes(route.request().method())?route.continue():route.abort());
+   const p=await c.newPage();p.setDefaultTimeout(7000);p.setDefaultNavigationTimeout(35000);
+   const q=s=>p.locator(s),val=s=>q(s).inputValue(),sel=(s,index)=>q(s).selectOption({index});
+   for(const path of ['/yahatanishi-kaden','/nogata-aircon','/aircon-multiple']){
+    const row={engine,path,width,js,region636:true,errors:[],failedLocal:[]};let step='load';
+    const err=e=>row.errors.push(e.message.slice(0,180)),resp=x=>{if(new URL(x.url()).origin===r.origin&&x.status()>=400)row.failedLocal.push([x.status(),new URL(x.url()).pathname]);};
+    p.on('pageerror',err);p.on('response',resp);
+    const fit=async()=>{assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'overflow');};
+    try{
+     const a=await p.goto(r.origin+path);assert.equal(a.status(),200);if(!production)assert.match(a.headers()['x-robots-tag']||'',/noindex/i);
+     await fit();step='navigation';row.bottom=0;
+     for(const el of await q('.rg-top .ac-ways a,.rg-grid a,.rg-main').all()){
+      const rect=await el.boundingBox();assert(rect&&rect.height>=44,JSON.stringify(rect));
+      row.bottom=Math.max(row.bottom,Math.ceil(rect.y+rect.height));
+     }
+     if(width===390)assert(row.bottom<=860,'first screen '+row.bottom);
+     if(js&&width===390)await p.screenshot({path:dir+'/'+engine+'-'+path.slice(1)+'-636.png'});
+     const copy=async(btn,s)=>{
+      const memo=await val(s);assert(memo.length>20);
+      await p.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async t=>window.saved=t}}));
+      await q(btn).click();await p.waitForFunction(()=>window.saved!==undefined);assert.equal(await p.evaluate(()=>window.saved),memo);
+      await p.evaluate(()=>navigator.clipboard.writeText=async()=>{throw Error('blocked')});
+      await q(btn).click();assert(await q(s).evaluate(el=>el.selectionEnd-el.selectionStart===el.value.length));
+     };
+     if(path==='/yahatanishi-kaden'){
+      step='records';assert.equal(await q('.r58-case').count(),10);
+      if(js){
+       for(const [i,n] of [10,4,3,1,2,10].entries()){
+        await q('.rg-filter button').nth(i%5).click();assert.equal(await q('.r58-case:visible').count(),n);
+       }
+       step='bundle';await q('.rg-main').click();await q('#west-set input').first().check();await q('#west-set input').nth(3).check();
+       assert.match(await val('#west-set textarea'),/八幡西区[\s\S]*冷蔵庫[\s\S]*エアコン/);
+       await q('#west-set input').first().uncheck();assert(!(await val('#west-set textarea')).includes('冷蔵庫'));
+       await q('#west-set input').nth(2).check();await fit();
+       step='copy';await copy('.ac-copy','#west-set textarea');step='email';
+       await q('.lp-live a[href^="/contact"]').click();await p.waitForURL(r.origin+'/contact?type=bundle#mail-form');
+       assert.equal(await val('#kdc-area'),'北九州市八幡西区');assert.match(await val('#kdc-condition'),/ドラム式洗濯機[\s\S]*エアコン/);assert.doesNotMatch(await val('#kdc-condition'),/冷蔵庫/);
+       await sel('#kdc-type',1);assert.equal(await val('#kdc-condition'),'');assert.equal(await val('#kdc-area'),'');row.bundle636=true;
+      }else{await q('#west-set summary').click();assert(await q('.lp-fallback a').isVisible());}
+     }else if(path==='/nogata-aircon'&&js){
+      step='unknown';assert.doesNotMatch(await val('#r59-message'),/設置中|地面|送ります/);
+      await sel('#r59-unit',3);assert.match(await q('#ng-help').innerText(),/対象外/);
+      await sel('#r59-unit',4);await sel('#r59-status',2);assert.match(await q('#ng-help').innerText(),/取り外した/);
+      step='dates';await sel('#rv-power',2);await q('#v-stop').fill('2027-01-12');await q('#v-exit').fill('2027-01-14');await q('#v-visit').fill('2027-01-16');
+      assert.match(await q('.visit-date-hint').innerText(),/退去日より後/);
+      assert.match(await val('#r59-message'),/2027-01-12/);await sel('#rv-power',3);assert.doesNotMatch(await val('#r59-message'),/2027-01-12/);
+      assert.match(await q('#ng-help').innerText(),/事前確認/);await fit();
+      step='multiple';await sel('#r59-count',1);await q('#r130-extra-details').fill('QA_EXTRA_ONLY');assert.match(await val('#r59-message'),/QA_EXTRA_ONLY/);await sel('#r59-count',0);
+      assert.doesNotMatch(await val('#r59-message'),/QA_EXTRA_ONLY/);await q('#r59-town').fill('QA_TOWN_ONLY');
+      assert.equal(await val('#r59-message'),await val('.ac-template textarea'));
+      step='copy';await copy('#r59-copy','#r59-message');assert(await p.evaluate(()=>!/QA_TOWN_ONLY|QA_EXTRA_ONLY|2027-01-14/.test(JSON.stringify([window.dataLayer,sessionStorage,localStorage,location.href]))));row.note636=true;
+     }else if(path==='/aircon-multiple'){
+      assert.match(await q('.rg-side').innerText(),/12,500円/);
+      if(js){
+       step='quote';await q('.rg-main').click();assert.equal(await q('#multi-estimate fieldset').count(),2);
+       const f=q('#multi-estimate fieldset').first();
+       for(const [j,index] of [6,2,1,1,1].entries())await f.locator('select').nth(j).selectOption({index});
+       assert.match(await q('.mq-totals').innerText(),/小計/);await sel('#mq-power',3);assert.doesNotMatch(await q('.mq-totals').innerText(),/小計/);
+       await sel('#mq-power',1);assert.match(await q('.mq-totals').innerText(),/小計/);row.quote636=true;
+      }else assert(await q('.mq-fallback').isVisible());
+     }
+     await fit();
+    }catch(e){row.errors.push(step+' '+String(e.message).slice(0,320));await p.screenshot({path:dir+'/'+engine+'-'+width+'-'+path.slice(1)+'-'+js+'-failure.png',timeout:4000}).catch(()=>{});}
+    p.off('pageerror',err);p.off('response',resp);
+    row.pass=!row.errors.length&&!row.failedLocal.length;out.push(row);console.log('BROWSER_CASE '+JSON.stringify(row));
+   }
+   await c.close();
+  }
+ }
+
 }finally{await b.close();fs.writeFileSync(dir+'/browser-'+engine+'.json',JSON.stringify({engine,total:out.length,pass:out.filter(x=>x.pass).length,rows:out},null,2));}
 if(!out.length||out.some(x=>!x.pass))process.exitCode=1;
 
