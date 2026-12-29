@@ -1083,6 +1083,12 @@ try{
       for(const el of await q('.rv-layout .ac-ways a,.rv-jump a,.rv-route a').all())assert((await el.boundingBox()).height>=44);
       await snap('intro',null,true);await snap('rules','#price .rv-rules');
       if(js){
+       step='compare buttons';const choices=q('#ac-records .rv-picks a');assert.equal(await choices.count(),2);
+       for(const [n,total]of [[0,27],[1,11]]){
+        const pick=choices.nth(n);assert(await pick.isVisible());assert((await pick.boundingBox()).height>=44);
+        await pick.click();await p.waitForFunction(([s,n])=>document.querySelectorAll(s).length===n,[matched,total]);assert.equal(await q('#r645-kind').inputValue(),'in');
+       }
+       await q('#r625-reset').click();row.choices=true;
        step='west';await q('#r625-west').click();assert.equal(await q(matched).count(),17);
        await q('#r645-kind').selectOption('in');assert.equal(await q(matched).count(),11);
        await q('#r625-made').selectOption('recent');await active(matched,bands.west.recent.records);
@@ -1123,6 +1129,10 @@ try{
         await active(local?west:matched,stats.records);
         const status=await q(local?'#kdc-y-r1-result-count':'#r625-count').textContent();
         assert(status.includes(stats.amount),status);
+        if(key==='mid'){
+         assert.equal(await q(local?'#kdc-y-r1-year':'#r625-made').inputValue(),'mid');
+         assert(status.includes('\n'));row.range=true;
+        }
         if(key==='mid')await snap(zone+'-result',local?'#kdc-y-r1-search':'#ac-yahata-year');
         await fit();
         if(!local){await p.goBack();await p.waitForURL('**/aircon');}
@@ -1141,10 +1151,21 @@ try{
       }
      }else if(path==='/kitakyushu-appliance-disposal'){
       step='disposal';assert.equal(await q('#ac-installed a').count(),2);
+      const targets=await q('#ac-installed a').evaluateAll(as=>as.map(a=>{const t=a.getBoundingClientRect();return [t.y,t.height]}));
+      assert(targets.every(a=>a[1]>=44)&&targets[1][0]-targets[0][0]-targets[0][1]>2);row.spaced=true;
       assert(await q('#ac-installed a[href="/aircon-removal#price"]').isVisible());await snap('disposal','#ac-installed');
      }else if(path==='/nogata-aircon'){
       step='nogata';assert(await q('#r59-form a[href="/aircon-removal#price"]').isVisible());assert.match(await q('#r59-proof').textContent(),/直方市の実績ではありません/);
       await q('#r59-proof img').scrollIntoViewIfNeeded();await p.waitForFunction(()=>document.querySelector('#r59-proof img').naturalWidth>0);
+      const im=q('#r59-proof img');
+      row.proof=await im.evaluate(async img=>{
+       if(img.decode)await img.decode();
+       await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+       const cv=document.createElement('canvas');cv.width=32;cv.height=32;
+       const ctx=cv.getContext('2d');ctx.drawImage(img,0,0,32,32);const pixels=ctx.getImageData(0,0,32,32).data;
+       return [img.naturalWidth,img.naturalHeight,new Set(Array.from(pixels)).size,getComputedStyle(img).visibility];
+      });
+      assert(row.proof[0]===1152&&row.proof[1]===1536&&row.proof[2]>30&&row.proof[3]==='visible',JSON.stringify(row.proof));
       await snap('nogata','#r59-proof img',true);
      }else if(path==='/nakama-aircon'){
       step='nakama';assert.match(await q('#nakama-cases').textContent(),/中間市の成約例ではありません/);
