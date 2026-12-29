@@ -15,7 +15,7 @@ const ac=['/aircon','/yahatanishi-aircon','/nakama-aircon','/nogata-aircon','/ai
 const filterPath='/results?category=aircon#verified-purchase-prices';
 const direct='/model/aircon/toshiba/ras-h221m';
 if(restored)paths.push(...ac.slice(2),direct,'/model/aircon/hitachi/ras-jt22ne3','/model/washing-machine/aqua/aqw-p7a','/model/washing-machine/aqua/aqw-s7r',filterPath);
-const is634=/^r(634|635|636|637)-/.test(r.request_id);
+const is634=/^r(634|635|636|637|638)-/.test(r.request_id);
 const is631=is634||r.request_id.startsWith('r631-');
 const is630=is631||r.request_id.startsWith('r630-');
 const is629=is630||r.request_id.startsWith('r629-');
@@ -407,7 +407,7 @@ try{
   }
  }
 
- if(/^r63[67]-/.test(r.request_id)){
+ if(/^r63[678]-/.test(r.request_id)){
   for(const width of [390,320,1280,375,430])for(const js of [true,false]){
    const c=await b.newContext({viewport:{width,height:860},locale:'ja-JP',isMobile:width<700,hasTouch:width<700,javaScriptEnabled:js,reducedMotion:'reduce',serviceWorkers:'block'});
    await c.route('**/*',route=>new URL(route.request().url()).origin===r.origin&&['GET','HEAD'].includes(route.request().method())?route.continue():route.abort());
@@ -484,7 +484,7 @@ try{
   }
  }
 
- if(/^r637-/.test(r.request_id)){
+ if(/^r63[78]-/.test(r.request_id)){
   for(const width of [390,320,1280,375,430])for(const js of [true,false]){
    const c=await b.newContext({viewport:{width,height:860},locale:'ja-JP',isMobile:width<700,hasTouch:width<700,javaScriptEnabled:js,reducedMotion:'reduce',serviceWorkers:'block'});
    await c.route('**/*',route=>new URL(route.request().url()).origin===r.origin&&['GET','HEAD'].includes(route.request().method())?route.continue():route.abort());
@@ -561,6 +561,85 @@ try{
      }
      await fit();
     }catch(e){row.errors.push(step+' '+String(e.message).slice(0,500));await p.screenshot({path:dir+'/'+engine+'-'+width+'-'+path.slice(1)+'-'+js+'-failure.png',timeout:4000}).catch(()=>{});}
+    p.off('pageerror',err);p.off('response',resp);row.pass=!row.errors.length&&!row.failedLocal.length;out.push(row);console.log('BROWSER_CASE '+JSON.stringify(row));
+   }
+   await c.close();
+  }
+ }
+
+ if(/^r638-/.test(r.request_id)){
+  for(const width of [390,320,1280])for(const js of (width===390?[true,false]:[true])){
+   const c=await b.newContext({viewport:{width,height:860},locale:'ja-JP',isMobile:width<700,hasTouch:width<700,javaScriptEnabled:js,reducedMotion:'reduce',serviceWorkers:'block'});
+   const dest='/contact?type=aircon#mail-form';
+   await c.route('**/*',route=>new URL(route.request().url()).origin===r.origin&&['GET','HEAD'].includes(route.request().method())?route.continue():route.abort());
+   const p=await c.newPage();p.setDefaultTimeout(6500);p.setDefaultNavigationTimeout(35000);
+   const q=s=>p.locator(s),val=s=>q(s).inputValue(),sel=(s,index)=>q(s).selectOption({index});
+   const fit=async()=>{const dims=await p.evaluate(()=>[innerWidth,document.documentElement.scrollWidth]);assert(dims[1]<=dims[0]+1,'overflow '+dims.join('/'));};
+   for(const path of ['/yahatanishi-aircon','/aircon','/aircon-multiple','/aircon-removal','/nogata-aircon','/nakama-aircon']){
+    const row={engine,path,width,js,mail638:true,errors:[],failedLocal:[]};let step='load';
+    const err=e=>row.errors.push(e.message.slice(0,180)),resp=x=>{if(new URL(x.url()).origin===r.origin&&x.status()>=400)row.failedLocal.push([x.status(),new URL(x.url()).pathname]);};
+    p.on('pageerror',err);p.on('response',resp);
+    try{
+     const a=await p.goto(r.origin+path);assert.equal(a.status(),200);if(!production)assert.match(a.headers()['x-robots-tag']||'',/noindex/i);
+     await fit();step='entry';assert.equal(await q('.fixed-mail').getAttribute('href'),dest);
+     if(!js){
+      await q('.fixed-mail').click();await p.waitForURL(r.origin+dest);
+      assert(await q('#kdc-type').isVisible());assert(await q('#ac-mail-intent').isHidden());await fit();
+     }else{
+      let button=width===320?'.fixed-mail':'#ac-mail-go',expected=[],city='',count='';
+      if(path==='/yahatanishi-aircon'){
+       await q('#visit-note summary').click();await sel('#visit-power',2);await sel('#visit-district',4);
+       await q('#visit-note .ac-pair button').nth(1).click();
+       await q('.ac-positions select').nth(0).selectOption({index:1});await q('.ac-positions select').nth(1).selectOption({index:3});
+       city='北九州市八幡西区';expected=['停止予定','1台目の室外機：地面','2台目の室外機：高所','対象外'];count='2台';
+      }else if(path==='/aircon'){
+       await sel('#kdc-lookup-brand',6);await sel('#kdc-lookup-year',3);await sel('#kdc-lookup-cap',3);await sel('#ac-mail-region',2);
+       city='中間市';expected=['日立','2.8kW'];count='1台';
+      }else if(path==='/aircon-multiple'){
+       await sel('[data-town]',3);await sel('#mq-power',3);
+       await q('.mq-cards select').nth(0).selectOption({index:2});await q('.mq-cards select').nth(9).selectOption({index:5});
+       city='直方市';expected=['停止済み','1台目','ダイキン','2台目','取り外し済み'];count='2台';
+      }else if(path==='/aircon-removal'){
+       await q('#removal-note summary').click();await sel('#rv-power',3);expected=['停止済み'];
+      }else if(path==='/nogata-aircon'){
+       await sel('#r59-count',2);await sel('#r59-status',2);await sel('#r59-unit',1);await sel('#rv-power',1);
+       await q('#r59-town').fill('QA_LOCAL_ONLY');await q('#r130-extra-details').fill('QA_FREE_ONLY');
+       city='直方市';count='3台';expected=['要確認','使用中'];
+      }else{
+       await sel('[data-choice="aircon-location"]',2);await sel('[data-choice="power"]',2);
+       city='中間市';expected=['二段','停止予定'];button=width<700?'.fixed-mail':'.lp-mail';
+      }
+      step='navigate';await fit();
+      const el=q(button);assert(await el.isVisible());assert((await el.boundingBox()).height>=44);
+      if(width===390&&['/aircon','/yahatanishi-aircon'].includes(path)){
+       await el.evaluate(x=>x.scrollIntoView({block:'center',behavior:'instant'}));await p.screenshot({path:dir+'/'+engine+'-'+path.slice(1)+'-638.png'});
+      }
+      await el.click();await p.waitForURL(r.origin+dest);await p.waitForLoadState('load');await fit();
+      step='data';assert.equal(await val('#kdc-type'),'エアコン');assert.equal(await val('#kdc-area'),city);assert.equal(await val('#kdc-count'),count);
+      const body=await val('#kdc-condition');
+      for(const term of expected)assert(body.includes(term),term+' '+body.slice(0,100));
+      if(path==='/aircon')assert.equal(await val('#kdc-year'),'2024年製');
+      assert.doesNotMatch(body,/QA_|黒崎|円/);
+      assert(await p.evaluate(()=>!sessionStorage.getItem('kdc:ac-mail:1')&&!sessionStorage.getItem('kdc:local:1')&&!/QA_|黒崎|取り外し済み|直方市|停止予定/.test(JSON.stringify([dataLayer,location.href,localStorage,sessionStorage]))));
+      assert.equal(await val('#kdc-detail'),'');assert.equal(await q('#kdc-inquiry-form input[type=checkbox]:checked').count(),0);
+      step='insert';const pick=q('#ac-mail-intent button').first();await pick.click();const msg=await val('#kdc-detail');assert.match(msg,/受取額/);await pick.click();assert.equal(await val('#kdc-detail'),msg);
+      if(width===390&&path==='/yahatanishi-aircon'){
+       await pick.evaluate(x=>x.scrollIntoView({block:'center',behavior:'instant'}));await p.screenshot({path:dir+'/'+engine+'-contact-638.png'});
+       await q('#kdc-detail').fill('QA_MANUAL');await pick.click();assert((await val('#kdc-detail')).startsWith('QA_MANUAL\n'));
+       await q('#kdc-area').fill('QA_EDIT');await q('.ac-mail-review button').click();assert.equal(await val('#kdc-area'),'QA_EDIT');assert.equal(await val('#kdc-condition'),'');
+      }else{
+       step='clear';await sel('#kdc-type',2);assert.equal(await val('#kdc-detail'),'');assert.equal(await val('#kdc-condition'),'');assert.equal(await val('#kdc-count'),'');assert.equal(await val('#kdc-area'),'');assert.equal(await val('#kdc-year'),'');assert(await q('#ac-mail-intent').isHidden());
+      }
+      if(width===390&&path==='/aircon'){
+       step='from single';await p.goto(r.origin+path);await sel('#kdc-lookup-brand',6);await sel('#kdc-lookup-year',3);await sel('#ac-mail-region',2);
+       await q('#ag-multi').click();await p.waitForURL(r.origin+'/aircon-multiple#multi-estimate');assert.equal(await val('[data-town]'),'中間市');assert.equal(await q('.mq-cards select').nth(1).inputValue(),'2024年製');
+       await p.goto(r.origin+path);await sel('#kdc-lookup-brand',6);await sel('#kdc-lookup-year',3);await sel('#ac-mail-region',3);
+       await q('#kdc-lookup-estimate').click();await p.waitForURL(/\/estimate-prep\?/);assert.equal(await val('#prep61-area'),'直方市');
+       await q('#prep61-type').selectOption('refrigerator');assert.equal(await val('#prep61-area'),'');row.via=true;
+      }
+      row.carry=true;
+     }
+    }catch(e){row.errors.push(step+' '+String(e.message).slice(0,400));await p.screenshot({path:dir+'/'+engine+'-'+width+'-'+path.slice(1)+'-'+js+'-failure.png',timeout:4000}).catch(()=>{});}
     p.off('pageerror',err);p.off('response',resp);row.pass=!row.errors.length&&!row.failedLocal.length;out.push(row);console.log('BROWSER_CASE '+JSON.stringify(row));
    }
    await c.close();
