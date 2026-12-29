@@ -15,7 +15,8 @@ const ac=['/aircon','/yahatanishi-aircon','/nakama-aircon','/nogata-aircon','/ai
 const filterPath='/results?category=aircon#verified-purchase-prices';
 const direct='/model/aircon/toshiba/ras-h221m';
 if(restored)paths.push(...ac.slice(2),direct,'/model/aircon/hitachi/ras-jt22ne3','/model/washing-machine/aqua/aqw-p7a','/model/washing-machine/aqua/aqw-s7r',filterPath);
-const changed=r.request_id.startsWith('r611-')?['/','/aircon','/yahatanishi-aircon','/refrigerator','/washing-machine','/drum-washing-machine','/television']:[];
+const integrated=!production&&r.request_id.startsWith('r622-');
+const changed=(integrated||r.request_id.startsWith('r611-'))?['/','/aircon','/yahatanishi-aircon','/refrigerator','/washing-machine','/drum-washing-machine','/television']:[];
 const out=[];
 try{
  for(const width of [320,390,430,1280]){
@@ -50,7 +51,7 @@ try{
        return {tel:pos(find('a[href^="tel:"]')),line:pos(find('a[href^="https://lin.ee/"]')),nav:pos(find('nav.kk-choices')),body:document.body.scrollHeight,folds:document.querySelectorAll('.kk-extra').length}
       });row.first=first;
       if(width===390||width===320||width===1280)await p.screenshot({path:dir+'/'+engine+'-'+width+'-'+(path.slice(1)||'home')+'.png'});
-      for(const el of await hero.locator('nav.kk-choices a,a[href^="tel:"],a[href^="https://lin.ee/"]').all()){
+      for(const el of await hero.locator('nav.kk-choices a,a:not(.visit-open-line)[href^="tel:"],a:not(.visit-open-line)[href^="https://lin.ee/"]').all()){
        const box=await el.boundingBox();assert(box&&box.height>=44,'tap size '+await el.innerText());
        const href=await el.getAttribute('href');
        if(href.startsWith('#'))assert(await p.evaluate(id=>!!document.getElementById(id),href.slice(1)),href);
@@ -67,16 +68,27 @@ try{
       const panel=p.locator('.ac-start');
       assert.equal(await panel.count(),1);assert(await panel.isVisible());
       for(const prefix of ['tel:','https://lin.ee/']){
-        const a=panel.locator('a[href^="'+prefix+'"]');assert(await a.isVisible());
+        const a=panel.locator('.ac-ways a[href^="'+prefix+'"]');assert(await a.isVisible());
         assert((await a.boundingBox()).height>=44);
       }
       if(width===390&&['/aircon','/yahatanishi-aircon'].includes(path)){
        await panel.scrollIntoViewIfNeeded();await p.screenshot({path:dir+'/'+engine+'-'+path.slice(1)+'.png'});
       }
-      await panel.locator('summary').click();
+      await panel.locator('details.ac-template > summary').click();
       const box=panel.locator('textarea');assert(await box.isVisible());
       assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
       await p.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.__localCopy=text}}}));
+      if(integrated&&path==='/yahatanishi-aircon'){
+       await panel.locator('#visit-power').selectOption('planned');
+       await panel.locator('#visit-district').selectOption({label:'永犬丸'});
+       await panel.locator('.ac-pair button').nth(1).click();
+       await panel.locator('.ac-positions select').nth(0).selectOption({index:1});
+       await panel.locator('.ac-positions select').nth(1).selectOption({index:3});
+       for(const term of ['永犬丸周辺','停止予定あり','停止予定日','1台目　室外機：地面置き','2台目　室外機：高所・屋根・壁面'])assert((await box.inputValue()).includes(term),term);
+       const line=panel.locator('.visit-open-line');assert(await line.isVisible()&&(await line.boundingBox()).height>=44);
+       assert(await p.evaluate(()=>!JSON.stringify(window.dataLayer||[]).includes('永犬丸')));
+       row.visit=true;
+      }
       await panel.locator('.ac-copy').click();
       await p.waitForFunction(()=>window.__localCopy?.length>10,undefined,{timeout:3000});
       assert.equal(await p.evaluate(()=>window.__localCopy),await box.inputValue());
@@ -84,8 +96,20 @@ try{
       await p.evaluate(()=>{navigator.clipboard.writeText=async()=>{throw Error('blocked')}});
       await panel.locator('.ac-copy').click();
       assert(await box.evaluate(b=>b.selectionStart===0&&b.selectionEnd===b.value.length));
-      await panel.locator('summary').click();row.consult=true;
+      await panel.locator('details.ac-template > summary').click();row.consult=true;
     }
+    if(integrated&&path==='/aircon-multiple'){
+      const q=p.locator('#multi-estimate'),totals=q.locator('.mq-totals');
+      const choose=async(i,values)=>{for(const [j,index] of values.entries())await q.locator('fieldset').nth(i).locator('select').nth(j).selectOption({index})};
+      await choose(0,[6,2,1,1,1]);await choose(1,[3,3,5,1,2]);
+      assert.match(await totals.innerText(),/35,000〜37,000円/);assert.match(await totals.innerText(),/概算合計/);
+      await choose(1,[3,3,5,1,4]);assert.match(await totals.innerText(),/取り外し対象外 1台/);
+      assert.doesNotMatch(await totals.innerText(),/概算合計|35,000/);
+      await q.locator('[data-add]').click();await choose(2,[10,3,1,1,2]);
+      assert.match(await totals.innerText(),/17,000〜22,000円/);assert.match(await totals.innerText(),/小計/);
+      assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));row.multi=true;
+    }
+    if(integrated&&path==='/contact')assert.match(await p.locator('body').innerText(),/9:00〜19:30/);
     if(path===filterPath){assert.match(await p.locator('#case-result-count').textContent(),/^43件/);row.filtered=true;}
     const examples=[
      ['RAS-WM40K2E8(W)','12,000円','case-hitachi-ras-wm40k2e8-yahatanishi'],
