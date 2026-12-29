@@ -15,7 +15,7 @@ const ac=['/aircon','/yahatanishi-aircon','/nakama-aircon','/nogata-aircon','/ai
 const filterPath='/results?category=aircon#verified-purchase-prices';
 const direct='/model/aircon/toshiba/ras-h221m';
 if(restored)paths.push(...ac.slice(2),direct,'/model/aircon/hitachi/ras-jt22ne3','/model/washing-machine/aqua/aqw-p7a','/model/washing-machine/aqua/aqw-s7r',filterPath);
-const is634=/^r(634|635|636|637|638)-/.test(r.request_id);
+const is634=/^r(634|635|636|637|638|639)-/.test(r.request_id);
 const is631=is634||r.request_id.startsWith('r631-');
 const is630=is631||r.request_id.startsWith('r630-');
 const is629=is630||r.request_id.startsWith('r629-');
@@ -407,7 +407,7 @@ try{
   }
  }
 
- if(/^r63[678]-/.test(r.request_id)){
+ if(/^r63[6789]-/.test(r.request_id)){
   for(const width of [390,320,1280,375,430])for(const js of [true,false]){
    const c=await b.newContext({viewport:{width,height:860},locale:'ja-JP',isMobile:width<700,hasTouch:width<700,javaScriptEnabled:js,reducedMotion:'reduce',serviceWorkers:'block'});
    await c.route('**/*',route=>new URL(route.request().url()).origin===r.origin&&['GET','HEAD'].includes(route.request().method())?route.continue():route.abort());
@@ -484,7 +484,7 @@ try{
   }
  }
 
- if(/^r63[78]-/.test(r.request_id)){
+ if(/^r63[789]-/.test(r.request_id)){
   for(const width of [390,320,1280,375,430])for(const js of [true,false]){
    const c=await b.newContext({viewport:{width,height:860},locale:'ja-JP',isMobile:width<700,hasTouch:width<700,javaScriptEnabled:js,reducedMotion:'reduce',serviceWorkers:'block'});
    await c.route('**/*',route=>new URL(route.request().url()).origin===r.origin&&['GET','HEAD'].includes(route.request().method())?route.continue():route.abort());
@@ -567,7 +567,7 @@ try{
   }
  }
 
- if(/^r638-/.test(r.request_id)){
+ if(/^r63[89]-/.test(r.request_id)){
   for(const width of [390,320,1280])for(const js of (width===390?[true,false]:[true])){
    const c=await b.newContext({viewport:{width,height:860},locale:'ja-JP',isMobile:width<700,hasTouch:width<700,javaScriptEnabled:js,reducedMotion:'reduce',serviceWorkers:'block'});
    const dest='/contact?type=aircon#mail-form';
@@ -588,7 +588,7 @@ try{
      }else{
       let button=width===320?'.fixed-mail':'#ac-mail-go',expected=[],city='',count='';
       if(path==='/yahatanishi-aircon'){
-       await q('#visit-note summary').click();await sel('#visit-power',2);await sel('#visit-district',4);
+       await q('#visit-note > summary').click();await sel('#visit-power',2);await sel('#visit-district',4);
        await q('#visit-note .ac-pair button').nth(1).click();
        await q('.ac-positions select').nth(0).selectOption({index:1});await q('.ac-positions select').nth(1).selectOption({index:3});
        city='北九州市八幡西区';expected=['停止予定','1台目の室外機：地面','2台目の室外機：高所','対象外'];count='2台';
@@ -600,7 +600,7 @@ try{
        await q('.mq-cards select').nth(0).selectOption({index:2});await q('.mq-cards select').nth(9).selectOption({index:5});
        city='直方市';expected=['停止済み','1台目','ダイキン','2台目','取り外し済み'];count='2台';
       }else if(path==='/aircon-removal'){
-       await q('#removal-note summary').click();await sel('#rv-power',3);expected=['停止済み'];
+       await q('#removal-note > summary').click();await sel('#rv-power',3);expected=['停止済み'];
       }else if(path==='/nogata-aircon'){
        await sel('#r59-count',2);await sel('#r59-status',2);await sel('#r59-unit',1);await sel('#rv-power',1);
        await q('#r59-town').fill('QA_LOCAL_ONLY');await q('#r130-extra-details').fill('QA_FREE_ONLY');
@@ -644,6 +644,41 @@ try{
    }
    await c.close();
   }
+ }
+
+ if(/^r639-/.test(r.request_id)){
+  const paths=[["/model/aircon/hitachi/ras-gt5626d", "日立 RAS-GT5626D", "エアコン"], ["/model/aircon/daikin/an63zrp-w", "ダイキン AN63ZRP-W", "エアコン"], ["/model/washing-machine/toshiba/aw-8dp5", "東芝 AW-8DP5", "洗濯機・ドラム式洗濯機"], ["/model/refrigerator/toshiba/gr-jta41g", "東芝 GR-JTA41G", "冷蔵庫"], ["/model/washing-machine/toshiba/aw-7dh4", "東芝 AW-7DH4", "洗濯機・ドラム式洗濯機"], ["/model/drum-washing-machine/aqua/aqw-d8a-l", "AQUA AQW-D8A-L", "洗濯機・ドラム式洗濯機"], ["/model/blu-ray-recorder/panasonic/dmr-2w101", "パナソニック DMR-2W101", "ブルーレイ・DVD・HDDレコーダー／プレーヤー"], ["/model/microwave/haier/jm-17j", "ハイアール JM-17J", "電子レンジ・オーブンレンジ（家庭用・業務用）"], ["/model/television/hisense/100e70s", "ハイセンス 100E70S", "テレビ・レコーダー"], ["/model/refrigerator/hisense/hr-d15f", "", "冷蔵庫"]];
+  const c=await b.newContext({viewport:{width:390,height:860},locale:'ja-JP',isMobile:true,hasTouch:true,serviceWorkers:'block',reducedMotion:'reduce'});
+  await c.route('**/*',route=>new URL(route.request().url()).origin===r.origin&&['GET','HEAD'].includes(route.request().method())?route.continue():route.abort());
+  const p=await c.newPage();p.setDefaultTimeout(7500);p.setDefaultNavigationTimeout(35000);
+  const q=s=>p.locator(s),v=s=>q(s).inputValue();
+  for(const [path,code,category] of paths){
+   const row={engine,path,width:390,js:true,catalog639:true,errors:[],failedLocal:[]};
+   const err=e=>row.errors.push(e.message.slice(0,160)),resp=x=>{if(new URL(x.url()).origin===r.origin&&x.status()>=400)row.failedLocal.push([x.status(),new URL(x.url()).pathname]);};
+   p.on('pageerror',err);p.on('response',resp);let step='model';
+   try{
+    const res=await p.goto(r.origin+path);assert.equal(res.status(),200);
+    for(const [key,val] of Object.entries({region:'yahatanishi',year:'2024',state:'bad',parts:'no',access:category==='エアコン'?'high':'special'}))await q('[data-kdc-check] select[name="'+key+'"]').selectOption(val);
+    step='open';await q('a[href="/contact#mail-form"]').first().click();await p.waitForURL(r.origin+'/contact#mail-form');await p.waitForLoadState('load');
+    assert.equal(await v('#kdc-type'),category);assert.equal(await v('#kdc-model'),code);assert.equal(await v('#kdc-area'),'北九州市八幡西区');assert.equal(await v('#kdc-year'),'2024年製');
+    const msg=await v('#kdc-condition');assert.match(msg,/故障/);assert.match(msg,/不足/);if(category==='エアコン')assert.match(msg,/高所.*対象外/);
+    assert.equal(await v('#kdc-detail'),'');assert.equal(await v('#kdc-person'),'');assert(await p.evaluate(()=>!sessionStorage.getItem('kdc:one-product:1')&&document.documentElement.scrollWidth<=innerWidth+1&&!/八幡西区|2024年製|高所作業/.test(JSON.stringify(window.dataLayer))));
+    step='review';
+    if(!code){
+     assert.equal(await q('#catalog-choice option').count(),3);await q('#catalog-choice').selectOption({index:2});assert.equal(await v('#kdc-model'),'ハイセンス HR-D15FB');
+    }
+    if(!code||path.endsWith('ras-gt5626d')){
+     await q('#catalog-review').evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));await p.screenshot({path:dir+'/'+engine+'-'+(code?'single':'choice')+'-639.png'});
+    }
+    if(category==='エアコン'){
+     assert(await q('#ac-mail-intent').isVisible());await q('#kdc-model').fill('OTHER');assert.equal(await v('#kdc-model'),'OTHER');
+    }else await q('#kdc-type').selectOption('エアコン');
+    assert.equal(await v('#kdc-year'),'');assert.equal(await v('#kdc-condition'),'');assert.equal(await v('#kdc-area'),'');assert.equal(await q('#catalog-review').count(),0);
+    row.oneProduct=true;
+   }catch(e){row.errors.push(step+' '+String(e.message).slice(0,390));await p.screenshot({path:dir+'/'+engine+'-'+path.split('/').pop()+'-failure.png',timeout:4000}).catch(()=>{});}
+   p.off('pageerror',err);p.off('response',resp);row.pass=!row.errors.length&&!row.failedLocal.length;out.push(row);console.log('BROWSER_CASE '+JSON.stringify(row));
+  }
+  await c.close();
  }
 
 }finally{await b.close();fs.writeFileSync(dir+'/browser-'+engine+'.json',JSON.stringify({engine,total:out.length,pass:out.filter(x=>x.pass).length,rows:out},null,2));}
