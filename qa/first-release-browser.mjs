@@ -407,7 +407,7 @@ try{
   }
  }
 
- if(/^r636-/.test(r.request_id)){
+ if(/^r63[67]-/.test(r.request_id)){
   for(const width of [390,320,1280,375,430])for(const js of [true,false]){
    const c=await b.newContext({viewport:{width,height:860},locale:'ja-JP',isMobile:width<700,hasTouch:width<700,javaScriptEnabled:js,reducedMotion:'reduce',serviceWorkers:'block'});
    await c.route('**/*',route=>new URL(route.request().url()).origin===r.origin&&['GET','HEAD'].includes(route.request().method())?route.continue():route.abort());
@@ -479,6 +479,89 @@ try{
     }catch(e){row.errors.push(step+' '+String(e.message).slice(0,580));await p.screenshot({path:dir+'/'+engine+'-'+width+'-'+path.slice(1)+'-'+js+'-failure.png',timeout:4000}).catch(()=>{});}
     p.off('pageerror',err);p.off('response',resp);
     row.pass=!row.errors.length&&!row.failedLocal.length;out.push(row);console.log('BROWSER_CASE '+JSON.stringify(row));
+   }
+   await c.close();
+  }
+ }
+
+ if(/^r637-/.test(r.request_id)){
+  for(const width of [390,320,1280,375,430])for(const js of [true,false]){
+   const c=await b.newContext({viewport:{width,height:860},locale:'ja-JP',isMobile:width<700,hasTouch:width<700,javaScriptEnabled:js,reducedMotion:'reduce',serviceWorkers:'block'});
+   await c.route('**/*',route=>new URL(route.request().url()).origin===r.origin&&['GET','HEAD'].includes(route.request().method())?route.continue():route.abort());
+   const p=await c.newPage();p.setDefaultTimeout(6500);p.setDefaultNavigationTimeout(35000);
+   const q=s=>p.locator(s),val=s=>q(s).inputValue(),txt=s=>q(s).innerText(),sel=(s,index)=>q('#pt-'+s).selectOption({index});
+   const fit=async()=>{const dims=await p.evaluate(()=>[innerWidth,document.documentElement.scrollWidth]);assert(dims[1]<=dims[0]+1,'overflow '+dims.join('/'));};
+   for(const path of ['/refrigerator-washing-machine-set','/aircon-moving-sell-guide','/drum-washer-transport']){
+    const row={engine,path,width,js,assist637:true,errors:[],failedLocal:[]};let step='load';
+    const err=e=>row.errors.push(e.message.slice(0,180)),resp=x=>{if(new URL(x.url()).origin===r.origin&&x.status()>=400)row.failedLocal.push([x.status(),new URL(x.url()).pathname]);};
+    p.on('pageerror',err);p.on('response',resp);
+    try{
+     const a=await p.goto(r.origin+path);assert.equal(a.status(),200);if(!production)assert.match(a.headers()['x-robots-tag']||'',/noindex/i);
+     await fit();step='links';
+     if(js&&width===390)await p.screenshot({path:dir+'/'+engine+'-'+path.slice(1)+'-637.png'});
+     if(path==='/drum-washer-transport'){
+      assert(await q('.r40-hero a[href="/drum-washing-machine#visit-check"]').isVisible());
+      assert(await q('.r40-hero a[href="/refrigerator-washing-machine-set#pair-tool"]').isVisible());
+     }else{
+      row.bottom=0;
+      for(const el of await q('.rg-top .ac-ways a,.rg-grid a,.rg-main').all()){
+       const rect=await el.boundingBox();assert(rect&&rect.height>=44,JSON.stringify(rect));
+       row.bottom=Math.max(row.bottom,Math.ceil(rect.y+rect.height));
+      }
+      if(width===390)assert(row.bottom<=860,'first screen '+row.bottom);
+      if(js){
+       step='GA4';
+       const flags=await p.evaluate(()=>{
+        const a=document.querySelector('.ac-ways a[href^="tel:"]');
+        a.addEventListener('click',e=>e.preventDefault(),{once:true});const n=window.dataLayer.length;a.click();
+        const events=Array.from(window.dataLayer).slice(n).filter(e=>e[1]==='contact_click');
+        return [events.length,events[0]?.[2].cta_position,events[0]?.[2].contact_method,Array.from(window.dataLayer).filter(e=>e[0]==='config').length];
+       });
+       assert.deepEqual(flags,[1,'hero','phone',1]);row.hero637=true;
+      }
+      if(path==='/refrigerator-washing-machine-set'){
+       if(!js){assert.equal(await q('#pt-fallback a:visible').count(),3);assert(!(await q('#pt-copy').isVisible()));}
+       else{
+        step='empty';assert.doesNotMatch(await val('#pt-note'),/定格内容積|メーカーと動作/);
+        await q('.rg-main').click();
+        step='reference';await sel('size',4);await q('#pt-refYear').selectOption({label:'2024年製'});await sel('cooling',1);
+        await sel('type',1);await q('#pt-washYear').selectOption({label:'2025年製'});await sel('capacity',2);await sel('wash',1);
+        await sel('area',1);await sel('weight',1);assert.doesNotMatch(await txt('#pt-total'),/参考合計/);await sel('route',1);
+        assert.match(await txt('#pt-total'),/14,000円〜29,000円/);await fit();
+        if(width===390){await q('#pt-ref').evaluate(el=>el.scrollIntoView({block:'center'}));await p.screenshot({path:dir+'/'+engine+'-range-637.png'});}
+        step='carry';await sel('weight',2);assert.match(await txt('#pt-tips'),/80kg超/);assert.doesNotMatch(await txt('#pt-total'),/円/);
+        await sel('route',4);assert.match(await txt('#pt-tips'),/原則対応/);await sel('route',1);await sel('weight',1);
+        step='drum';await sel('type',2);assert.equal(await val('#pt-capacity'),'');assert.equal(await val('#pt-washYear'),'');assert.equal(await val('#pt-weight'),'');await sel('weight',1);
+        await q('#pt-washYear').selectOption({label:'2025年製'});await sel('dry',1);
+        assert.doesNotMatch(await txt('#pt-total'),/円/);await sel('bolts',1);assert.match(await txt('#pt-total'),/31,000円〜74,000円/);
+        await sel('dry',6);await sel('bolts',2);assert.match(await txt('#pt-tips'),/買取対象外/);assert.doesNotMatch(await txt('#pt-total'),/円/);
+        await sel('dry',4);assert.match(await txt('#pt-tips'),/エラー表示/);
+        await sel('cooling',2);assert.doesNotMatch(await txt('#pt-ref'),/円/);
+        step='reset';await q('#pt-clear').click();assert.equal(await val('#pt-area'),'');assert.equal(await val('#pt-dry'),'');
+        await sel('area',2);await sel('size',2);await sel('type',2);await sel('bolts',2);await fit();
+        step='memo';const memo=await val('#pt-note');assert.match(memo,/中間市[\s\S]*ドラム式[\s\S]*ボルト なし/);
+        await p.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async s=>window.lastCopy=s}}));
+        await q('#pt-copy').click();await p.waitForFunction(()=>!!window.lastCopy);assert.equal(await p.evaluate(()=>window.lastCopy),memo);
+        await p.evaluate(()=>{navigator.clipboard.writeText=async()=>{throw Error('blocked')}});await q('#pt-copy').click();assert(await q('#pt-note').evaluate(f=>f.selectionEnd-f.selectionStart===f.value.length));
+        assert(await p.evaluate(()=>Array.from(dataLayer).filter(e=>e[1]==='assessment_memo_copy').length===1&&!JSON.stringify(dataLayer).includes('中間市')));
+        step='handoff';await q('#pt-mail').click();await p.waitForURL(r.origin+'/contact?type=bundle#mail-form');
+        assert.equal(await val('#kdc-area'),'中間市');assert.match(await val('#kdc-condition'),/120〜199L[\s\S]*ドラム式[\s\S]*ボルト なし/);
+        assert(await p.evaluate(()=>sessionStorage.getItem('kdc:pair:1')===null&&!JSON.stringify(dataLayer).includes('中間市')));
+        await q('#kdc-type').selectOption({index:1});assert.equal(await val('#kdc-condition'),'');assert.equal(await val('#kdc-area'),'');row.pair637=true;
+       }
+      }else if(js){
+       step='compare';await q('.rg-main').click();
+       await q('#mv-move').fill('３０，０００');await q('#mv-new').fill('85,603');assert.match(await txt('#mv-out'),/55,603円/);
+       await q('#mv-sale').fill('55603');assert.match(await txt('#mv-out'),/同じ/);
+       await q('#mv-sale').fill('57000');assert.match(await txt('#mv-out'),/買い替えの方が初期費用を1,397円/);
+       assert(await p.evaluate(()=>!/85603|85,603|57000/.test(JSON.stringify([dataLayer,location.href,sessionStorage,localStorage]))));
+       await q('#mv-sale').fill('-1');assert.match(await txt('#mv-out'),/整数/);
+       await q('#mv-clear').click();assert.equal(await val('#mv-new'),'');assert.doesNotMatch(await txt('#mv-out'),/55,603|1,397/);row.cost637=true;
+      }else assert(await q('#mv-fallback').isVisible());
+     }
+     await fit();
+    }catch(e){row.errors.push(step+' '+String(e.message).slice(0,500));await p.screenshot({path:dir+'/'+engine+'-'+width+'-'+path.slice(1)+'-'+js+'-failure.png',timeout:4000}).catch(()=>{});}
+    p.off('pageerror',err);p.off('response',resp);row.pass=!row.errors.length&&!row.failedLocal.length;out.push(row);console.log('BROWSER_CASE '+JSON.stringify(row));
    }
    await c.close();
   }
