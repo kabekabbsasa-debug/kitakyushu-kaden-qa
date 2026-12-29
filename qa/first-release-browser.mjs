@@ -703,7 +703,12 @@ try{
      const box=await q('.ac-ways').boundingBox();row.contactBottom=Math.round(box.y+box.height);
      if(width===390){assert(row.contactBottom<=860);assert((await q('.dc-price').boundingBox()).y<box.y);}
      for(const el of await ways.all())assert((await el.boundingBox()).height>=44);
-     if(width===390&&js)await p.screenshot({path:dir+'/'+engine+'-'+path.slice(1)+'-640.png'});
+     if(width===390&&js){
+      await p.screenshot({path:dir+'/'+engine+'-'+path.slice(1)+'-640.png'});
+      await q('.dc-cards').evaluate(e=>e.scrollIntoView({block:'center',behavior:'instant'}));
+      await p.waitForFunction(()=>[...document.querySelectorAll('.dc-card img')].every(i=>i.naturalWidth>0));
+      await p.screenshot({path:dir+'/'+engine+'-'+path.slice(1)+'-photos-640.png'});
+     }
      if(!js){
       assert(await q('#dc-check').isHidden());await q('.ac-template summary').click();
       assert((await val('.ac-template textarea')).length>15);await fit();
@@ -720,7 +725,7 @@ try{
       const expected=[wk?'若松区':'八幡西区','冷えない・風だけ','ベランダ床置き','停止済み'];
       const memo=await val('.ac-template textarea');for(const s of expected)assert(memo.includes(s),s);
       assert(await p.evaluate(()=>!/冷えない・風だけ|ベランダ床置き|停止済み/.test(JSON.stringify([window.dataLayer,location.href,sessionStorage,localStorage]))));
-      step='transfer';await q(width===320?'.fixed-mail':'.dc-mail').click();await p.waitForURL(r.origin+dest);await p.waitForLoadState('load');await fit();
+      step='transfer';await q(width===320?'.fixed-mail':width===375?'.dc-body a[href^="/contact?"]':'.dc-mail').click();await p.waitForURL(r.origin+dest);await p.waitForLoadState('load');await fit();
       assert.equal(await val('#kdc-type'),'エアコン');assert.equal(await val('#kdc-area'),expected[0]);
       for(const s of expected.slice(1))assert((await val('#kdc-condition')).includes(s),s);
       assert(await p.evaluate(()=>!sessionStorage.getItem('kdc:ac-mail:1')&&!/冷えない・風だけ|ベランダ床置き|停止済み/.test(JSON.stringify([window.dataLayer,location.href,sessionStorage,localStorage]))));
