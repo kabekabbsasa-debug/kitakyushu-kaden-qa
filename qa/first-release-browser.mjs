@@ -448,7 +448,11 @@ try{
        await q('.lp-live a[href^="/contact"]').click();await p.waitForURL(r.origin+'/contact?type=bundle#mail-form');
        assert.equal(await val('#kdc-area'),'北九州市八幡西区');assert.match(await val('#kdc-condition'),/ドラム式洗濯機[\s\S]*エアコン/);assert.doesNotMatch(await val('#kdc-condition'),/冷蔵庫/);
        await sel('#kdc-type',1);assert.equal(await val('#kdc-condition'),'');assert.equal(await val('#kdc-area'),'');row.bundle636=true;
-      }else{await q('#west-set summary').click();assert(await q('.lp-fallback a').isVisible());}
+      }else{
+       step='direct bundle';assert.equal(await q('.rg-main').getAttribute('href'),'/contact?type=bundle#mail-form');
+       await q('#west-set summary').click();assert(await q('.lp-fallback a').isVisible());
+       await q('.rg-main').click();await p.waitForURL(r.origin+'/contact?type=bundle#mail-form');assert(await q('#mail-form').isVisible());
+      }
      }else if(path==='/nogata-aircon'&&js){
       step='unknown';assert.doesNotMatch(await val('#r59-message'),/設置中|地面|送ります/);
       await sel('#r59-unit',3);assert.match(await q('#ng-help').innerText(),/対象外/);
@@ -472,7 +476,7 @@ try{
       }else assert(await q('.mq-fallback').isVisible());
      }
      await fit();
-    }catch(e){row.errors.push(step+' '+String(e.message).slice(0,320));await p.screenshot({path:dir+'/'+engine+'-'+width+'-'+path.slice(1)+'-'+js+'-failure.png',timeout:4000}).catch(()=>{});}
+    }catch(e){row.errors.push(step+' '+String(e.message).slice(0,580));await p.screenshot({path:dir+'/'+engine+'-'+width+'-'+path.slice(1)+'-'+js+'-failure.png',timeout:4000}).catch(()=>{});}
     p.off('pageerror',err);p.off('response',resp);
     row.pass=!row.errors.length&&!row.failedLocal.length;out.push(row);console.log('BROWSER_CASE '+JSON.stringify(row));
    }
