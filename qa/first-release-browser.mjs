@@ -335,6 +335,10 @@ try{
         if(['drum','refrigerator'].includes(kind)){
          step=kind+' visit';await choose();await q('[data-nav="'+kind+'"] a[href$="#visit-check"]').click();
          await p.waitForURL('**#visit-check');assert.equal(await val('#v-area'),area.replace('北九州市',''));await fit();
+         if(width===320&&path.startsWith('/yahatanishi')){
+          await q('#visit-check [data-to]').nth(kind==='drum'?0:2).evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+          await p.screenshot({path:dir+'/'+engine+'-check-'+kind+'.png'});
+         }
         }
         row.items.push(kind);
        }
@@ -370,6 +374,8 @@ try{
       }
      }else{
       step='label proof';
+      await q('#how-to-read img').evaluate(img=>img.decode());
+      if(js&&width===390)await p.screenshot({path:dir+'/'+engine+'-guide-decoded.png'});
       assert(await q('#how-to-read img').evaluate(x=>x.naturalWidth===1280));assert(await q('#yl-prep').isVisible());
       if(!js)assert(!await q('#yl-pick').isVisible()&&await q('.yl-keys strong').count()===3);
       else{
@@ -377,6 +383,10 @@ try{
         step='highlight '+goal;if(goal==='prep')await home();
         for(let i=0;i<3;i++){
          await q('.yl-keys button').nth(i).click();assert(await q('#yl-ring').isVisible());
+         if(i===0&&width===390&&goal==='price'){
+          await q('#how-to-read img').evaluate(img=>img.scrollIntoView({block:'center',behavior:'instant'}));
+          await p.screenshot({path:dir+'/'+engine+'-guide-year.png'});
+         }
          const rect=await q('#yl-ring').boundingBox();assert(rect&&rect.width>45&&rect.height>8,JSON.stringify(rect));
         }
         step='eligibility '+goal;for(const [k,v] of [['brand','日立'],['year','2022年製'],['cap','2.2kW（6畳）'],['setup','高所・屋根・壁面・はしご']])await q('#yl-'+k).selectOption(v);
