@@ -15,7 +15,8 @@ const ac=['/aircon','/yahatanishi-aircon','/nakama-aircon','/nogata-aircon','/ai
 const filterPath='/results?category=aircon#verified-purchase-prices';
 const direct='/model/aircon/toshiba/ras-h221m';
 if(restored)paths.push(...ac.slice(2),direct,'/model/aircon/hitachi/ras-jt22ne3','/model/washing-machine/aqua/aqw-p7a','/model/washing-machine/aqua/aqw-s7r',filterPath);
-const is629=r.request_id.startsWith('r629-');
+const is630=r.request_id.startsWith('r630-');
+const is629=is630||r.request_id.startsWith('r629-');
 const integrated=is629||r.request_id.startsWith('r622-');
 const changed=(integrated||r.request_id.startsWith('r611-'))?['/','/aircon','/yahatanishi-aircon','/refrigerator','/washing-machine','/drum-washing-machine','/television']:[];
 const out=[];
@@ -130,7 +131,10 @@ try{
       await p.locator('.v-received').waitFor();
       const memo=await p.locator('#prep61-output').inputValue();
       for(const expected of [code,'北九州市八幡西区','2024年製',fridge?'メゾネット':'室内階段'])assert(memo.includes(expected),expected);
-      assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+      await p.evaluate(()=>document.fonts.ready.then(()=>true));
+      const size=await p.evaluate(()=>({w:innerWidth,doc:document.documentElement.scrollWidth,items:[...document.querySelectorAll('body *')].filter(el=>el.getBoundingClientRect().right>innerWidth+1).slice(0,8).map(el=>[el.id||el.className||el.tagName,Math.round(el.getBoundingClientRect().right)])}));
+      assert(size.doc<=size.w+1,JSON.stringify(size));
+      row.worksheetWidth=size.doc;
       await p.locator('#prep61-model').fill('OTHER');
       for(const id of ['area','year'])assert.equal(await p.locator('#prep61-'+id).inputValue(),'');
       row.transfer=true;
