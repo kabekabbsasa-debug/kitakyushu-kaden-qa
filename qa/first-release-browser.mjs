@@ -15,7 +15,8 @@ const ac=['/aircon','/yahatanishi-aircon','/nakama-aircon','/nogata-aircon','/ai
 const filterPath='/results?category=aircon#verified-purchase-prices';
 const direct='/model/aircon/toshiba/ras-h221m';
 if(restored)paths.push(...ac.slice(2),direct,'/model/aircon/hitachi/ras-jt22ne3','/model/washing-machine/aqua/aqw-p7a','/model/washing-machine/aqua/aqw-s7r',filterPath);
-const is630=r.request_id.startsWith('r630-');
+const is631=r.request_id.startsWith('r631-');
+const is630=is631||r.request_id.startsWith('r630-');
 const is629=is630||r.request_id.startsWith('r629-');
 const integrated=is629||r.request_id.startsWith('r622-');
 const changed=(integrated||r.request_id.startsWith('r611-'))?['/','/aircon','/yahatanishi-aircon','/refrigerator','/washing-machine','/drum-washing-machine','/television']:[];
@@ -133,37 +134,6 @@ try{
       for(const expected of [code,'北九州市八幡西区','2024年製',fridge?'メゾネット':'室内階段'])assert(memo.includes(expected),expected);
       await p.evaluate(()=>document.fonts.ready.then(()=>true));
       const size=await p.evaluate(()=>({w:innerWidth,doc:document.documentElement.scrollWidth,items:[...document.querySelectorAll('body *')].filter(el=>el.getBoundingClientRect().right>innerWidth+1).slice(0,8).map(el=>[el.id||el.className||el.tagName,Math.round(el.getBoundingClientRect().right)])}));
-      if(size.doc>size.w+1){
-        const trace=await p.evaluate(()=>{
-          const w=()=>document.documentElement.scrollWidth, narrow=[];
-          const probes=['.mobile-menu','header','main','.subhero','.prep61','#photo-guide','#carry-check','#line-memo','#prep61-output','#r86-appliance-condition','select','input','textarea','footer','.v-short','#r27-received','#prep61-photos','.prep61-grid','.r86-appliance-fields','.prep61-related','.prep61-field','.prep61-actions'];
-          for(const e of document.querySelectorAll('body *')){
-            if(e.clientWidth>0&&e.scrollWidth>e.clientWidth+1)narrow.push([e.id||e.className||e.tagName,e.clientWidth,e.scrollWidth,getComputedStyle(e).overflowX]);
-          }
-          const tests={};
-          const test=(key,css)=>{let x=document.createElement('style');x.textContent=css;document.head.append(x);tests[key]=w();x.remove()};
-          for(const q of probes)test(q,q+'{display:none!important}');
-          const mobile='.v-mode .mobile-menu nav{right:0!important}';
-          const rules=[
-            '*{overflow-wrap:anywhere!important;word-break:break-all!important;white-space:normal!important}',
-            'select{-webkit-appearance:none!important;appearance:none!important;text-overflow:ellipsis}',
-            '.prep61 *{min-width:0!important;max-width:100%!important;box-sizing:border-box!important}',
-            '.prep61 .prep61-card{padding:6px!important}',
-            'main input,main textarea,main select{font-size:16px!important}',
-            '.r86-appliance-fields select{width:0!important;min-width:100%!important}',
-            'main :is(details,summary){display:block!important}',
-            '.prep61 select{white-space:normal!important;overflow-wrap:anywhere!important}',
-            '.prep61 :is(p,li,label,a,button,span,strong,h2,h3,summary){white-space:normal!important;overflow-wrap:anywhere!important;word-break:break-all!important}',
-            'main :is(input,textarea){inline-size:0!important;min-inline-size:100%!important}',
-            'main .prep61-grid{display:block!important}',
-            'main *{max-width:100%!important;min-width:0!important;box-sizing:border-box!important}'
-          ];
-          rules.forEach((r,i)=>test('rule'+i,mobile+r));
-          test('together',mobile+rules.join(''));
-          return {narrow:narrow.slice(0,30),tests,final:w()};
-        });
-        console.log('NARROW_LAYOUT_TRACE '+JSON.stringify({path,trace}));
-      }
       assert(size.doc<=size.w+1,JSON.stringify(size));
       row.worksheetWidth=size.doc;
       await p.locator('#prep61-model').fill('OTHER');
