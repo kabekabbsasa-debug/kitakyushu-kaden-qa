@@ -1158,9 +1158,15 @@ try{
       step='nogata';assert(await q('#r59-form a[href="/aircon-removal#price"]').isVisible());assert.match(await q('#r59-proof').textContent(),/直方市の実績ではありません/);
       await q('#r59-proof img').scrollIntoViewIfNeeded();await p.waitForFunction(()=>document.querySelector('#r59-proof img').naturalWidth>0);
       const im=q('#r59-proof img');
-      row.proof=await im.evaluate(async img=>{
+      if(js)await im.evaluate(async img=>{
        if(img.decode)await img.decode();
        await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+      });
+      else {
+       await p.waitForFunction(()=>{const i=document.querySelector('#r59-proof img');return i&&i.complete&&i.naturalWidth>0;});
+       await im.screenshot({path:dir+'/'+engine+'-nogata-nojs-645.png'});
+      }
+      row.proof=await im.evaluate(img=>{
        const cv=document.createElement('canvas');cv.width=32;cv.height=32;
        const ctx=cv.getContext('2d');ctx.drawImage(img,0,0,32,32);const pixels=ctx.getImageData(0,0,32,32).data;
        return [img.naturalWidth,img.naturalHeight,new Set(Array.from(pixels)).size,getComputedStyle(img).visibility];
