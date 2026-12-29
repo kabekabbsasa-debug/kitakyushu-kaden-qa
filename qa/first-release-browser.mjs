@@ -15,7 +15,8 @@ const ac=['/aircon','/yahatanishi-aircon','/nakama-aircon','/nogata-aircon','/ai
 const filterPath='/results?category=aircon#verified-purchase-prices';
 const direct='/model/aircon/toshiba/ras-h221m';
 if(restored)paths.push(...ac.slice(2),direct,'/model/aircon/hitachi/ras-jt22ne3','/model/washing-machine/aqua/aqw-p7a','/model/washing-machine/aqua/aqw-s7r',filterPath);
-const is631=r.request_id.startsWith('r631-');
+const is634=/^r(634|635|636|637)-/.test(r.request_id);
+const is631=is634||r.request_id.startsWith('r631-');
 const is630=is631||r.request_id.startsWith('r630-');
 const is629=is630||r.request_id.startsWith('r629-');
 const integrated=is629||r.request_id.startsWith('r622-');
@@ -276,6 +277,126 @@ try{
   }
   await ctx.close();
  }
+ if(is634){
+  const areas=['/yahatanishi-refrigerator','/yahatanishi-washing-machine','/nakama-kaden','/nakama-aircon'];
+  const disposal=['/kitakyushu-appliance-disposal','/kitakyushu-refrigerator-disposal'];
+  const guide='/aircon-model-year-guide';
+  for(const width of [320,390,1280,375,430])for(const js of [true,false]){
+   const c=await b.newContext({viewport:{width,height:860},locale:'ja-JP',isMobile:width<700,hasTouch:width<700,javaScriptEnabled:js,reducedMotion:'reduce',serviceWorkers:'block'});
+   await c.route('**/*',route=>new URL(route.request().url()).origin===r.origin&&['GET','HEAD'].includes(route.request().method())?route.continue():route.abort());
+   const p=await c.newPage();p.setDefaultTimeout(8000);p.setDefaultNavigationTimeout(35000);
+   const q=s=>p.locator(s);
+   const val=s=>q(s).inputValue(),sel=(s,index)=>q(s).selectOption({index});
+   const fit=async()=>{
+    const d=await p.evaluate(()=>({vw:innerWidth,sw:document.documentElement.scrollWidth,excess:[...document.querySelectorAll('main *')].filter(x=>x.getBoundingClientRect().right>innerWidth+1&&x.offsetWidth).map(x=>x.id||String(x.className)).slice(0,8)}));
+    assert(d.sw<=d.vw+1,'overflow '+p.url()+' '+JSON.stringify(d));
+   };
+   for(const path of (width===375||width===430?[guide]:[...areas,...disposal,guide])){
+    const row={path,width,engine,js,extended:true,errors:[],failedLocal:[]};let step='load';
+    const err=e=>row.errors.push(e.message.slice(0,200)),resp=x=>{if(new URL(x.url()).origin===r.origin&&x.status()>=400)row.failedLocal.push([x.status(),new URL(x.url()).pathname]);};
+    p.on('pageerror',err);p.on('response',resp);
+    const home=async()=>{
+     const a=await p.goto(r.origin+path);assert.equal(a.status(),200);if(!production)assert.match(a.headers()['x-robots-tag']||'',/noindex/i);
+     await fit();
+    };
+    try{
+     await home();
+     if(js&&width===390)await p.screenshot({path:dir+'/'+engine+'-'+path.slice(1)+'-view.png'});
+     if(areas.includes(path)){
+      const area=path.startsWith('/nakama')?'中間市':'北九州市八幡西区';
+      step='first screen';
+      for(const prefix of ['tel:','https://lin.ee']){const rect=await q('.ac-ways a[href^="'+prefix+'"]').boundingBox();assert(rect&&rect.height>=44&&rect.height+rect.y<=860,JSON.stringify(rect));}
+      if(!js)assert(await q('.lp-fallback a').first().isVisible());
+      else{
+       const kinds=await q('[data-product]').evaluateAll(els=>els.map(e=>e.dataset.product));
+       assert.equal(kinds.length,[1,2,5,1][areas.indexOf(path)]);row.items=[];
+       for(const kind of kinds){
+        const panel=q('#local-'+kind);
+        const choose=async()=>{
+         await home();
+         const btn=q('[data-pick="'+kind+'"]');if(await btn.count())await btn.click();
+         for(const el of await panel.locator('select').all())await el.selectOption({index:2});
+         if(kind==='bundle')for(const el of (await panel.locator('input').all()).slice(0,2))await el.check();
+         await fit();
+        };
+        step=kind+' copy';await choose();await q('.ac-template summary').click();
+        const memo=await val('.ac-template textarea');assert(memo.includes(area));
+        await p.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async v=>window.testCopy=v}}));
+        await q('.ac-copy').click();await p.waitForFunction(()=>window.testCopy!==undefined);assert.equal(await p.evaluate(()=>window.testCopy),memo);
+        await p.evaluate(()=>{navigator.clipboard.writeText=async()=>{throw Error('blocked')}});
+        await q('.ac-copy').click();assert(await q('.ac-template textarea').evaluate(f=>f.selectionEnd-f.selectionStart===f.value.length));
+        if(kind!=='bundle'){
+         step=kind+' photo';await panel.locator('.lp-next').click();await p.waitForURL(r.origin+'/estimate-prep?type='+kind+'#line-memo');
+         assert.equal(await val('#prep61-area'),area);assert((await val('#prep61-output')).includes(area));await fit();
+         await q('#prep61-type').selectOption(kind==='drum'?'washing':'drum');assert.equal(await val('#prep61-area'),'');
+        }
+        step=kind+' form';await choose();await panel.locator('.lp-mail').click();await p.waitForURL(r.origin+'/contact?type='+kind+'#mail-form');
+        assert.equal(await val('#kdc-area'),area);assert(await val('#kdc-condition'));await fit();
+        if(['drum','refrigerator'].includes(kind)){
+         step=kind+' visit';await choose();await q('[data-nav="'+kind+'"] a[href$="#visit-check"]').click();
+         await p.waitForURL('**#visit-check');assert.equal(await val('#v-area'),area.replace('北九州市',''));await fit();
+        }
+        row.items.push(kind);
+       }
+      }
+     }else if(disposal.includes(path)){
+      step='disposal entry';
+      for(const a of await q('.dp-tile,.dp-start .dp-primary').all()){const rect=await a.boundingBox();assert(rect&&rect.height>=44,JSON.stringify(rect));}
+      if(width<700)assert(await q('.dp-fixed').isVisible());
+      if(!js)assert(await q('#dp-basic').isVisible()&&!await q('#dp-check').isVisible()&&await q('.dp-routes a').first().isVisible());
+      else{
+       step='disposal cost';
+       for(const [k,v] of [['rate','４，７３０'],['freight','1500'],['labor','0']])await q('#dp-'+k).fill(v);
+       assert.match(await q('#dp-sum').innerText(),/6,230円/);await fit();
+       await q('#dp-method').selectOption('1');assert.match(await q('#dp-sum').innerText(),/未入力/);
+       await q('#dp-post').fill('220');assert.match(await q('#dp-sum').innerText(),/4,950円/);
+       const pick=(k,v)=>q('#dp-'+k).selectOption(v);
+       if(path===disposal[0]){
+        step='qualification';await pick('item','1');await pick('state','2');await pick('setup','1');assert(await q('#dp-contact').isVisible());
+        await pick('setup','2');assert(!await q('#dp-contact').isVisible());await pick('item','4');assert.equal(await val('#dp-state'),'0');await fit();
+        const check=await p.evaluate(()=>{
+         const handlers=[...document.querySelectorAll('a[href^="tel:"]')],log=()=>Array.from(window.dataLayer,x=>Array.from(x)).filter(x=>x[1]==='contact_click');
+         document.addEventListener('click',e=>e.preventDefault(),{capture:true});
+         return handlers.map(a=>{const before=log().length;a.click();return [a.getAttribute('href')==='tel:07054162140',log().length-before]});
+        });
+        assert(check.some(v=>!v[0])&&check.every(([own,n])=>n===Number(own)),JSON.stringify(check));row.callFilter=true;
+       }else{
+        step='refrigerator transfer';await pick('cooling','1');await pick('weight','2');await pick('carry','5');
+        assert(!await q('#dp-contact').isVisible());await fit();await pick('carry','2');assert(await q('#dp-contact').isVisible());
+        await q('#dp-links a[href="/refrigerator#visit-check"]').click();await p.waitForURL('**/refrigerator#visit-check');await fit();
+        assert.deepEqual(await q('#visit-check [data-to]').evaluateAll(a=>a.map(x=>x.selectedIndex)),[1,0,2,2]);
+       }
+       row.cost=true;
+      }
+     }else{
+      step='label proof';
+      assert(await q('#how-to-read img').evaluate(x=>x.naturalWidth===1280));assert(await q('#yl-prep').isVisible());
+      if(!js)assert(!await q('#yl-pick').isVisible()&&await q('.yl-keys strong').count()===3);
+      else{
+       for(const goal of ['price','prep']){
+        step='highlight '+goal;if(goal==='prep')await home();
+        for(let i=0;i<3;i++){
+         await q('.yl-keys button').nth(i).click();assert(await q('#yl-ring').isVisible());
+         const rect=await q('#yl-ring').boundingBox();assert(rect&&rect.width>45&&rect.height>8,JSON.stringify(rect));
+        }
+        step='eligibility '+goal;for(const [k,v] of [['brand','日立'],['year','2022年製'],['cap','2.2kW（6畳）'],['setup','高所・屋根・壁面・はしご']])await q('#yl-'+k).selectOption(v);
+        assert(!await q('#yl-price').isVisible()&&!await q('#yl-prep').isVisible());
+        await sel('#yl-setup',1);await fit();step='send '+goal;await q('#yl-'+goal).click();
+        await p.waitForURL(goal==='price'?'**/aircon#kdc-aircon-price-lookup':'**/estimate-prep?type=aircon#photo-guide');await fit();
+        if(goal==='price'){assert.equal(await val('#kdc-lookup-year'),'2022年製');assert.match(await q('#kdc-lookup-result').innerText(),/参考額/);}
+        else{assert.equal(await val('#prep61-year'),'2022年製');assert.match(await val('#prep61-output'),/2\.2kW/);await q('#prep-forget').click();assert.equal(await val('#prep61-year'),'');}
+        row[goal]=true;
+       }
+      }
+     }
+    }catch(e){row.errors.push(step+' '+String(e.message).slice(0,480));await p.screenshot({path:dir+'/'+engine+'-'+width+'-'+path.slice(1)+'-'+js+'-failure.png',timeout:4000}).catch(()=>{});}
+    p.off('pageerror',err);p.off('response',resp);
+    row.pass=!row.errors.length&&!row.failedLocal.length;out.push(row);console.log('BROWSER_CASE '+JSON.stringify(row));
+   }
+   await c.close();
+  }
+ }
+
 }finally{await b.close();fs.writeFileSync(dir+'/browser-'+engine+'.json',JSON.stringify({engine,total:out.length,pass:out.filter(x=>x.pass).length,rows:out},null,2));}
 if(!out.length||out.some(x=>!x.pass))process.exitCode=1;
 
