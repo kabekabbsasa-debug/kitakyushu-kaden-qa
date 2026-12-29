@@ -707,6 +707,15 @@ try{
       await p.screenshot({path:dir+'/'+engine+'-'+path.slice(1)+'-640.png'});
       await q('.dc-cards').evaluate(e=>e.scrollIntoView({block:'center',behavior:'instant'}));
       await p.waitForFunction(()=>[...document.querySelectorAll('.dc-card img')].every(i=>i.naturalWidth>0));
+      row.photoCheck=await p.evaluate(async()=>{
+       const photos=[...document.querySelectorAll('.dc-card img')];
+       await Promise.all(photos.map(x=>x.decode()));
+       await document.fonts.ready;
+       await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+       return photos.map(i=>[i.naturalWidth,i.naturalHeight,i.complete,i.getBoundingClientRect().width,i.getBoundingClientRect().height]);
+      });
+      assert(row.photoCheck.every(([w,h,done,x,y])=>w>0&&h>0&&done&&x>0&&y>0));
+      await p.waitForTimeout(350);
       await p.screenshot({path:dir+'/'+engine+'-'+path.slice(1)+'-photos-640.png'});
      }
      if(!js){
