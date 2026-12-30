@@ -7,7 +7,8 @@ if(preview&&!/^https:\/\/[a-f0-9]{8,32}\.kitakyushu-kaden\.pages\.dev$/.test(bas
 const mode=process.env.QA_MODE;
 if(!['smoke','full','gate'].includes(mode)||(mode==='gate'&&!preview))throw Error('Invalid mode');
 if (mode==='smoke' && !preview && process.env.GITHUB_EVENT_NAME==='push' && require('./request.json').scope==='navigation-and-contact-visibility') {
- if (require('./request.json').followup==='webkit-position') require('./webkit-position.cjs');
+ if (require('./request.json').followup==='illustrated-positions-658') require('./illustrated-positions-658.cjs');
+ else if (require('./request.json').followup==='webkit-position') require('./webkit-position.cjs');
  else require('./visibility.cjs');
  return;
 }
