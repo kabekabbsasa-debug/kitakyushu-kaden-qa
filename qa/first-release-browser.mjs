@@ -1834,7 +1834,15 @@ if(['/aircon','/yahatanishi-aircon','/nakama-aircon','/aircon-multiple'].include
   }else{
    step='single to multiple';
    if(!main)await q('[data-local-price]').click();
-   await q('#unit-key').fill('AYL40DM2');await q('#unit-options button').filter({hasText:'AY-L40DM2'}).first().click({timeout:15000});
+   await q('#unit-key').fill('AYL40DM2');
+   if(!main){
+    const focused=await q('#unit-key').evaluate(async el=>{
+     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+     return document.activeElement===el&&el.value==='AYL40DM2';
+    });
+    assert(focused,'focus should stay on the current input');row.focus=true;
+   }
+   await q('#unit-options button').filter({hasText:'AY-L40DM2'}).first().click({timeout:15000});
    await q(main?'#kdc-lookup-year':'#aq-year').selectOption('2024年製');
    await q(main?'#ag-multi':'#area-price a[href^="/aircon-multiple"]').click();await p.waitForURL('**/aircon-multiple#multi-estimate');await p.waitForLoadState('load');
    await waitRow(f);
