@@ -23,6 +23,77 @@ const integrated=is629||r.request_id.startsWith('r622-');
 const changed=(integrated||r.request_id.startsWith('r611-'))?['/','/aircon','/yahatanishi-aircon','/refrigerator','/washing-machine','/drum-washing-machine','/television']:[];
 const out=[];
 try{
+if(!production && r.origin==='https://c8be0764.kitakyushu-kaden.pages.dev' && r.request_id==='r656-preview-20261230-03'){
+// Width diagnostics on the single preview and the exact arrival URL from the label guide.
+for(const scene of ['guide','direct','guide2']){
+ const width=320,height=860;
+ const c=await b.newContext({viewport:{width,height},locale:'ja-JP',isMobile:true,hasTouch:true,javaScriptEnabled:true,reducedMotion:'reduce',serviceWorkers:'block'});
+ await c.route('**/*',z=>new URL(z.request().url()).origin===r.origin&&['GET','HEAD'].includes(z.request().method())?z.continue():z.abort());
+ const p=await c.newPage(),q=s=>p.locator(s);
+ p.setDefaultTimeout(7500);p.setDefaultNavigationTimeout(35000);
+ const row={engine,path:'/aircon-model-year-guide',scene,width,height,errors:[],failedLocal:[]};
+ p.on('pageerror',e=>row.errors.push(e.message.slice(0,240)));
+ try{
+ const prep='/estimate-prep?type=aircon#photo-guide';
+ if(scene==='direct')await p.goto(r.origin+prep);
+ else{
+  await p.goto(r.origin+row.path);
+  for(let i=0;i<3;i++)await q('.yl-keys button').nth(i).click();
+  for(const [k,v] of [['brand','日立'],['year','2022年製'],['cap','2.2kW（6畳）'],['setup','高所・屋根・壁面・はしご']])await q('#yl-'+k).selectOption(v);
+  await q('#yl-setup').selectOption({index:1});await q('#yl-prep').click();await p.waitForURL(r.origin+prep);
+ }
+ const measure=()=>p.evaluate(()=>[innerWidth,document.documentElement.scrollWidth,document.body.scrollWidth,scrollX,scrollY,document.readyState,document.fonts.status]);
+ row.arrive=await measure();await p.waitForLoadState('load');row.load=await measure();
+ await p.evaluate(()=>document.fonts.ready.then(()=>true));await p.waitForTimeout(580);row.ready=await measure();
+ if(scene!=='direct')assert.equal(await q('#prep61-year').inputValue(),'2022年製');
+ row.inspect=await p.evaluate(()=>{
+  const sw=()=>document.documentElement.scrollWidth;
+  const lab=x=>x.tagName.toLowerCase()+(x.id?'#'+x.id:'.'+String(x.className).slice(0,40));
+  const size=e=>[lab(e),Math.round(e.getBoundingClientRect().left),Math.round(e.getBoundingClientRect().right),e.clientWidth,e.scrollWidth,getComputedStyle(e).overflowX];
+  const all=[...document.querySelectorAll('body,body *')].filter(x=>x.offsetWidth);
+  const data={excess:all.filter(x=>x.getBoundingClientRect().right>innerWidth+1||x.scrollWidth>x.clientWidth+2&&x.clientWidth>1).slice(0,38).map(size)};
+  const lines=[];
+  for(const e of all){
+   for(const t of e.childNodes)if(t.nodeType===3&&t.textContent.trim()){
+    const range=document.createRange();range.selectNodeContents(t);
+    if(range.getBoundingClientRect().right>innerWidth+1)lines.push([lab(e),Math.round(range.getBoundingClientRect().right)]);
+   }
+  }
+  data.lines=lines.slice(0,12);
+  const useStyle=txt=>{const s=document.createElement('style');s.textContent=txt;document.head.append(s);const a=sw();s.remove();sw();return a};
+  data.rules={};
+  for(const sel of ['#main','header','.mobile-fixed','footer','#main .intro656','#photo-guide','#line-memo','#carry-check','#prep-context','#ac-context','#ac-extra','#r49-prep-examples','#r88-aircon-condition','#r88-aircon-condition details','#main select','#main input','#main textarea','#main img','#main #prep61-output','#main .r36-content','#main .prep61-related','body *:before,body *:after']){
+   data.rules[sel]=useStyle(sel+'{display:none!important}');
+  }
+  data.fixes=[
+  'body #main * {box-sizing:border-box!important;min-width:0!important;max-width:100%!important}',
+  'body #main *{overflow-wrap:anywhere!important;white-space:normal!important;word-break:break-all!important}',
+  '#main select{-webkit-appearance:none!important;appearance:none!important}',
+  '#main :is(input,textarea,select){width:1px!important;min-width:0!important}',
+  '#main *{-webkit-text-size-adjust:100%!important;text-size-adjust:100%!important}',
+  'body *{margin-inline:0!important}',
+  'body *{padding-inline:0!important}',
+  '#main *{letter-spacing:0!important;font-size:13px!important}',
+  'body *{scroll-margin:0!important}'].map(useStyle);
+  function find(root,path){
+   if(path.length>12||sw()<=innerWidth+1)return path;
+   for(const e of root.children){
+    if(!e.offsetWidth)continue;
+    const was=e.getAttribute('style');e.style.setProperty('display','none','important');const w=sw();
+    if(was===null)e.removeAttribute('style');else e.setAttribute('style',was);sw();
+    if(w<=innerWidth+1)return find(e,[...path,size(e)]);
+   }
+   return path;
+  }
+  data.where=find(document.body,[]);data.done=sw();return data;
+ });
+ if(scene!=='direct'){await q('#prep-forget').click();row.afterReset=await measure()}
+ row.pass=true;
+ }catch(e){row.errors.push(String(e.message).slice(0,220));row.pass=false;}
+ out.push(row);console.log('BROWSER_CASE '+JSON.stringify(row));await c.close();
+}
+
+}else{
 if(/^r656-/.test(r.request_id)){
  const old='https://d1907414.kitakyushu-kaden.pages.dev';
  const tasks=['start','list','combo','appliances','mail','fallback','revisit','portrait'];
@@ -3363,6 +3434,7 @@ if(/^r(653|654|655|656)-/.test(r.request_id)){
  }
 }
 
+}
 }finally{await b.close();fs.writeFileSync(dir+'/browser-'+engine+'.json',JSON.stringify({engine,total:out.length,pass:out.filter(x=>x.pass).length,rows:out},null,2));}
 if(!out.length||out.some(x=>!x.pass))process.exitCode=1;
 
