@@ -42,7 +42,7 @@ for(const [width,height,js] of [[390,844,true],[320,640,true],[1280,900,true],[3
  let step='records';
  try{
    await direct('/#actual-results');
-   await below('#paid659');
+   await below('#paid659');if(width===390)assert((await q('#paid659').boundingBox()).y<208);
    assert.equal(await q('#actual-results .item659').count(),4);
    assert.equal(await q('a.record651').getAttribute('href'),'/results#yahatanishi-hitachi-ac');
    await q('.item659 img').first().evaluate(e=>e.decode().then(()=>true));await snap('journal');
@@ -76,7 +76,7 @@ for(const [width,height,js] of [[390,844,true],[320,640,true],[1280,900,true],[3
     await show(q('#clear659'));await tap(q('#clear659'));assert.equal(await gross.inputValue(),'');assert.equal(await cost.inputValue(),'');assert(!p.url().includes('12345'));row.fees=true;
    }else assert(!await q('#offer659').isVisible());
    step='duo';
-   await direct('/about#r16-operator-proof');await below('#r34-operator-heading');
+   await direct('/about#r16-operator-proof');await below('#r34-operator-heading');if(width===390)assert((await q('#r34-operator-heading').boundingBox()).y<208);
    assert.equal(await q('.duo659 a').count(),2);assert.match(await q('#r34-operator-evidence').innerText(),/12,000円[\s\S]*500円[\s\S]*12,500円[\s\S]*取り外し状況/);
    await snap('duo');
    if(width===390&&js){
@@ -190,7 +190,7 @@ for(const [width,height,js] of [[390,844,true],[320,640,true],[1280,900,true],[3
     const response=await p.goto(r.origin+path);
     assert.equal(response.status(),200);if(!production)assert.match(response.headers()['x-robots-tag']||'',/noindex/i);
     await p.evaluate(()=>document.fonts.ready.then(()=>true));
-    step='facts';
+    step='facts';assert((await q('.top-note').innerText()).includes('9:00〜19:30'));
     assert.equal(await q('h1').count(),1);assert(await q('header a.home651').isVisible());
     assert.equal(await q('.txn-price strong').textContent(),amount);
     for(const term of [model,area,fact])assert((await q('.txn659').textContent()).includes(term),term);
