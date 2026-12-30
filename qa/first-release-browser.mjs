@@ -1669,6 +1669,14 @@ try{
       await snap('items');
       if(js){
        step='lookup';const input=q('#find649'),matches=q('#items649 [data-family]:visible');
+       const layout=await q('#pick649').evaluate(e=>{
+        const f=e.querySelector('input'),s=getComputedStyle(f),ctx=document.createElement('canvas').getContext('2d');
+        ctx.font=s.fontWeight+' '+s.fontSize+' '+s.fontFamily;
+        const rest=f.clientWidth-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight)-ctx.measureText(f.placeholder).width;
+        const lines=Array.from(e.querySelectorAll('button[data-show]'),b=>{const r=document.createRange();r.selectNodeContents(b);return new Set([...r.getClientRects()].map(v=>Math.round(v.y))).size;});
+        return {rest:Math.round(rest),lines};
+       });
+       assert(layout.rest>=6&&layout.lines.every(n=>n===1),JSON.stringify(layout));row.labels=layout;
        const samples=[['くーらー','/aircon'],['洗濯機','/drum-washing-machine'],['オーブンレンジ','/microwave'],['ｔｖ','/television'],['ﾄﾞﾗﾑ式','/drum-washing-machine'],['冷凍庫','/freezer'],['ＢＤ','/blu-ray-recorder'],['スマホ','/smartphone'],['オーディオＩＦ','/amplifier'],['すきゃなー','/printer'],['Ｈｕｅ','#smart-lighting-assessment'],['カメラ　レンズ','/camera']];
        for(const [term,dest]of samples){
         await input.fill(term);assert((await matches.evaluateAll(es=>es.map(e=>e.getAttribute('href')))).includes(dest),term);
@@ -1713,6 +1721,10 @@ try{
      }
      if(paths.includes(path)&&width<700){
       step='menu';await p.evaluate(()=>scrollTo({top:0,behavior:'instant'}));
+      if(path==='/aircon'&&width===320){
+       const pSizes=await q('.ag-local .ag-pair a b').evaluateAll(ns=>ns.map(n=>{const st=getComputedStyle(n);return Math.round(n.getBoundingClientRect().height/parseFloat(st.lineHeight))}));
+       assert.deepEqual(pSizes,[1,1]);row.realPrices=true;
+      }
       const menu=q('header details:has(nav.routes649)').first(),btn=menu.locator('summary').first();await btn.click();
       assert(await menu.evaluate(e=>e.open));await fit();
       const nav=menu.locator('nav.routes649');
@@ -1722,6 +1734,8 @@ try{
       });
       assert(result.x>=-1&&result.right<=result.w+1&&result.min>=44&&!result.bad.length,JSON.stringify(result));
       row.menu=result.count;assert(result.count>=12);
+      const split=await nav.evaluate(n=>[...n.querySelectorAll('a')].filter(a=>a.textContent.trim()==='八幡西区のエアコン').some(a=>{const r=document.createRange();r.selectNodeContents(a);return r.getBoundingClientRect().height>24;}));
+      assert(!split,'west AC label wraps');row.westLabel=true;
       const places=nav.locator('.places649 a');assert((await places.count())>=2);
       if(path==='/aircon'||path==='/')await snap(path==='/'?'menu':'acmenu');
       if(js&&width===390&&['/aircon','/washing-machine','/refrigerator','/drum-washing-machine'].includes(path)){
