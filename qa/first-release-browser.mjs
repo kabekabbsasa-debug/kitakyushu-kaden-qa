@@ -75,7 +75,14 @@ if(/^r654-/.test(r.request_id)){
     else{
      const rect=await btn.boundingBox(),x=rect.x+rect.width/2,y=rect.y+rect.height/2;
      assert(rect.width>=44&&rect.height>=44);
-     const tap=()=>p.touchscreen.tap(x,y);
+     const settle=()=>!js?p.waitForTimeout(80):p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true)))));
+     const tap=async()=>{await p.touchscreen.tap(x,y);await settle()};
+     const direct=async a=>{
+      const r=await a.boundingBox(),xx=r.x+r.width/2,yy=r.y+r.height/2;
+      assert(xx>0&&xx<width&&yy>0&&yy<height,'target outside viewport');
+      assert(await a.evaluate((el,[x,y])=>el.contains(document.elementFromPoint(x,y)),[xx,yy]),'covered control');
+      await p.touchscreen.tap(xx,yy);await settle();
+     };
      await tap();assert(await menu.evaluate(e=>e.open));
      assert(await btn.locator('.dismiss654').isVisible()&&!(await btn.locator('.show654').isVisible()));
      await fit();await nav.waitFor({state:'visible'});
@@ -90,10 +97,24 @@ if(/^r654-/.test(r.request_id)){
       step='bottom close';await tap();
       await nav.evaluate(n=>n.scrollTop=n.scrollHeight);row.bottom=await hit(exit);const br=await exit.boundingBox();
       assert(br.height>=44&&row.bottom[3]<=height&&row.bottom[4],JSON.stringify(row.bottom));
-      await exit.tap();await closed();row.secondary=true;
+      const beforeBottom=await p.evaluate(()=>scrollY);await direct(exit);await closed();row.secondary=true;
+      assert(Math.abs(await p.evaluate(()=>scrollY)-beforeBottom)<4,'bottom changed page scroll');
       step='tap away';await tap();await q('.veil654').waitFor({state:'visible'});
-      let point=await p.evaluate(()=>{for(const [x,y] of [[3,186],[10,innerHeight-8],[innerWidth-3,140],[4,70]])if(document.elementFromPoint(x,y)?.matches('.veil654'))return [x,y]});
+      let point=await p.evaluate(()=>{const v=document.querySelector('.veil654').getBoundingClientRect();
+       if(v.top>1||v.left>1||v.right<innerWidth-1||v.bottom<innerHeight-1)return;
+       for(const [x,y] of [[3,186],[10,innerHeight-8],[innerWidth-3,140]])if(document.elementFromPoint(x,y)?.matches('.veil654'))return [x,y]});
       assert(point,'no backdrop');await p.touchscreen.tap(...point);await closed();assert.equal(p.url(),r.origin+path);row.away=true;
+      if(width===390&&['/faq','/about','/results','/','/yahatanishi-aircon','/aircon'].includes(path)){
+       step='protect contact behind menu';
+       const pt=await p.evaluate(()=>{for(const a of document.querySelectorAll('.mobile-fixed a')){
+        const r=a.getBoundingClientRect();if(r.width>30&&r.height>25&&r.bottom<=innerHeight&&r.top>innerHeight-140&&a.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)))return [r.left+r.width/2,r.top+r.height/2];
+       }});
+       if(pt){
+        await tap();await q('.veil654').waitFor({state:'visible'});
+        assert.equal(await p.evaluate(([x,y])=>document.elementFromPoint(x,y)?.matches('.veil654'),pt),true,'background reachable');
+        await p.touchscreen.tap(...pt);await closed();assert.equal(p.url(),r.origin+path);row.contactShield=true;
+       }
+      }
       step='escape';await tap();await p.keyboard.press('Escape');await closed();assert(await btn.evaluate(a=>document.activeElement===a));row.escape=true;
       if(width===390&&['/','/faq','/aircon'].includes(path)){
        step='link and return';await tap();let target=nav.locator('a[href="/results"]').first();
@@ -104,8 +125,8 @@ if(/^r654-/.test(r.request_id)){
        assert.equal(await q('#model-query').inputValue(),'MSZ-GV2223');row.retain=true;
       }
       if(width===390&&['/','/aircon','/yahatanishi-aircon'].includes(path)){
-       step='scroll retain';await p.evaluate(()=>scrollTo({top:970,behavior:'instant'}));const sy=await p.evaluate(()=>scrollY);
-       await btn.tap();await exit.tap();await closed();assert(Math.abs(await p.evaluate(()=>scrollY)-sy)<4,'scroll changed');row.scroll=true;
+       step='scroll retain';await p.evaluate(()=>scrollTo({top:970,behavior:'instant'}));await settle();const sy=await p.evaluate(()=>scrollY);
+       await settle();await direct(btn);await direct(exit);await closed();row.offset=[sy,await p.evaluate(()=>scrollY)];assert(Math.abs(row.offset[1]-sy)<4,'scroll changed '+row.offset);row.scroll=true;
        await p.evaluate(()=>scrollTo({top:0,behavior:'instant'}));
       }
      }else{await tap();await btn.tap();await closed();row.native=true}
@@ -124,6 +145,10 @@ if(/^r654-/.test(r.request_id)){
        if(path==='/'){row.paid=await bottom('.record651');if(width===390)assert(row.paid<767,'example at '+row.paid)}
       }
       if(width===390){
+       if(path==='/'||path==='/blu-ray-recorder'){
+        const number=q('main > section:first-child .kdc-call-number .kdc-number').first();assert(await number.isVisible(),'number not visible');
+        row.telephone=await number.evaluate(a=>{const r=document.createRange();r.selectNodeContents(a);return r.getClientRects().length});assert.equal(row.telephone,1,'phone wraps');
+       }
        step='operator';const f=facts.locator('summary');await f.tap();assert.match(await facts.innerText(),/査定は無料[\s\S]*お断りいただけます/);
        await facts.evaluate(e=>e.scrollIntoView({block:'center',behavior:'instant'}));await fit();if(primary.includes(path)||path==='/contact')await snap('terms');
        await f.tap();assert(!await facts.locator('details').evaluate(el=>el.open));
