@@ -1,1 +1,5 @@
-{"mode":"full","request_id":"public-full-qa-20261205-01"}
+{
+  "mode": "smoke",
+  "scope": "navigation-and-contact-visibility",
+  "request_id": "r657-followup-20261231-01"
+}

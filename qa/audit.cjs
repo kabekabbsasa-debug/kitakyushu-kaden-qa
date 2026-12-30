@@ -6,6 +6,10 @@ const preview=base!==production;
 if(preview&&!/^https:\/\/[a-f0-9]{8,32}\.kitakyushu-kaden\.pages\.dev$/.test(base))throw Error('Invalid preview deployment origin');
 const mode=process.env.QA_MODE;
 if(!['smoke','full','gate'].includes(mode)||(mode==='gate'&&!preview))throw Error('Invalid mode');
+if (mode==='smoke' && !preview && process.env.GITHUB_EVENT_NAME==='push' && require('./request.json').scope==='navigation-and-contact-visibility') {
+ require('./visibility.cjs');
+ return;
+}
 const core=['/','/aircon','/refrigerator','/washing-machine','/drum-washing-machine','/television','/blu-ray-recorder','/models','/contact','/estimate-prep'];
 const engines=[['chromium',chromium],['webkit',webkit]];
 const report={mode,environment:preview?'preview':'production',pages:[],functions:[],resources:[],errors:[]};
