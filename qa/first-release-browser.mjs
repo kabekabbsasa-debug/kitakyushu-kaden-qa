@@ -2116,11 +2116,22 @@ if(/^r651-/.test(r.request_id)){
      return {title:rect('main h1'),head:rect('header .home651'),fixed:rect('.fixed-mail'),lcp:Math.round(performance.getEntriesByType('navigation')[0].domContentLoadedEventEnd)};
     });row.metrics=metrics;
     const snap=async tag=>p.screenshot({path:dir+'/'+engine+'-'+width+'-'+(path.slice(1)||'home')+'-'+tag+'651.png'});
+    if(leading){
+     step='visible photos';
+     const decoded=await p.evaluate(async()=>Promise.all([...document.querySelectorAll('main>section:first-child img')].filter(i=>{const r=i.getBoundingClientRect();return r.width&&r.height&&r.top<innerHeight&&r.bottom>0}).map(async i=>{await i.decode();return i.naturalWidth})));
+     assert(decoded.every(n=>n>0));row.visiblePhotos=decoded;
+    }
     if(leading||width===390)await snap('first');
     await fit();
     if(width<700){
      const btn=q('header details summary').first();await btn.focus();await p.keyboard.press('Enter');const menu=q('header details').first();
      assert(await menu.evaluate(n=>n.open));await p.keyboard.press('Escape');assert(!await menu.evaluate(n=>n.open));assert(await btn.evaluate(n=>document.activeElement===n));await fit();
+    }
+    if(path==='/aircon-multiple'){
+     step='mixed units';
+     assert.match(await q('#multi-estimate .mq-head').innerText(),/故障した1台も一緒に相談[\s\S]*小計には含めません/);
+     assert.equal(await q('#multi-contact a').filter({hasText:'個人の方'}).getAttribute('href'),'/contact?type=aircon#mail-form');
+     assert.match(await q('#multi-contact a').filter({hasText:'法人・施設'}).getAttribute('href'),/audience=corporate/);
     }
     if(leading){
      step='map and phone';
