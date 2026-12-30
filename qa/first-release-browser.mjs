@@ -1368,6 +1368,23 @@ try{
      if(p.url().split('#')[0]===r.origin+path.split('#')[0])await p.goto('about:blank');
      const a=await p.goto(r.origin+path);assert.equal(a.status(),200);if(!production)assert.match(a.headers()['x-robots-tag']||'',/noindex/i);
      await p.evaluate(()=>document.fonts.ready);await fit();
+     if(js&&['/areas','/microwave'].includes(path)){
+      step='ga4-event';
+      const markers=await p.evaluate(root=>{
+       const entries=[];
+       for(const sel of ['a[href^="tel:"]','a[href^="https://lin.ee/"]']){
+        const call=document.querySelector(root+' '+sel);
+        call.addEventListener('click',e=>e.preventDefault(),{once:true});
+        const start=window.dataLayer.length;call.click();
+        const events=Array.from(window.dataLayer).slice(start).filter(e=>e[1]==='contact_click');
+        entries.push([events.length,events[0]?.[2].cta_position,events[0]?.[2].contact_method]);
+       }
+       entries.push(Array.from(window.dataLayer).filter(e=>e[0]==='config').length);
+       return entries;
+      },path==='/areas'?'.az-intro':'.rc-cover');
+      assert.deepEqual(markers,[[1,'hero','phone'],[1,'hero','line'],1]);
+      row.cta647=true;
+     }
      if(path==='/areas'){
       step='area';assert.equal(await q('#area-ac-cases a').count(),8);
       assert.match(await read('#onga-aircon'),/11,000円/);assert.match(await read('#onga-aircon'),/9,500円/);
@@ -1440,10 +1457,15 @@ try{
       assert.match(await read('#rc-advice'),/欠品/);await fit();
       if(path.endsWith('conditions')){
        step='microwave-mail';await snap('answer','#rc-reply',true);
-       if(width===320)await p.screenshot({path:dir+'/'+engine+'-320-answer-647.png'});
+       if(width===320){
+        await q('#rc-reply').evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+        await p.screenshot({path:dir+'/'+engine+'-320-answer-647.png'});
+       }
        await navigate(width<700?'.fixed-mail':'#rc-contact','/contact');
        assert.equal(await val('#kdc-area'),'八幡西区');assert.equal(await val('#kdc-year'),'2025年製');assert.match(await val('#kdc-condition'),/欠品/);
+       assert(await q('#fr24-contact-fridge').isHidden());
        await snap('mail','#rc-review');await q('#kdc-type').selectOption('冷蔵庫');
+       assert(await q('#fr24-contact-fridge').isVisible());
        for(const k of ['area','year','condition'])assert.equal(await val('#kdc-'+k),'');
        assert.equal(await p.evaluate(()=>sessionStorage.getItem('kdc-visit-choice-v1')),null);
       }else{
@@ -1463,6 +1485,16 @@ try{
        assert.equal(await q('article.case-card:visible').count(),n);
        assert.equal(await val('#case-type-filter'),microwave?'電子レンジ':'エアコン');
        assert.equal(await q('#case-consult-route').getAttribute('href'),microwave?'/microwave#r12-conditions':west?'/yahatanishi-aircon':'/areas#onga-aircon');
+       assert(await q('#case-selection button').isVisible());
+       assert(await q('#case-area-filter').isHidden());
+       await q('#case15-filter-top').evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
+       const price=await q('article.case-card:visible .case-price').first().boundingBox();
+       assert(price&&price.height>0,'price missing');row.priceY=Math.round(price.y+price.height);if(width<700)assert(row.priceY<790, 'price below fixed bar '+row.priceY);
+       if(west||microwave){await snap(west?'west':'oven');
+        if(width===320)await p.screenshot({path:dir+'/'+engine+'-320-'+(west?'west':'oven')+'-647.png'});
+       }
+       await q('#case-selection button').click();assert(await q('#case-area-filter').isVisible());
+       assert.equal(await q('article.case-card:visible').count(),n);
        if(microwave){await q('#case-word-filter').fill('nebs6c');assert.equal(await q('article.case-card:visible').count(),1);assert(await q('#yh-panasonic-bs6c').isVisible());}
        if(west)await snap('filter','#case15-filter-top');
        await q('#case-filter-clear').click();
