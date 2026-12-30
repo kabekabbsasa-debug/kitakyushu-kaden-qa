@@ -1286,7 +1286,11 @@ try{
        const west=path.endsWith('aircon'),area=west?'/yahatanishi-aircon':'/nakama-aircon';
        const brand=west?'ダイキン':'日立';
        await chooseText('category','エアコン');await chooseText('maker',brand);await chooseText('year','2025');
-       const link=q('#find646-choice a[href="'+area+'#area-price"]');
+       const link=q('#find646-choice').getByRole('link',{name:west?'八幡西区の買取目安':'中間市の買取目安',exact:true});
+       assert.equal(await link.count(),1);
+       const resolved=await link.evaluate(e=>e.href);
+       assert.equal(resolved,r.origin+area+'#area-price');row.absolute=(await link.getAttribute('href'))===resolved;
+       await link.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
        assert((await link.boundingBox()).height>=44);await fit();
        if(west)await snap('finder','#find646-choice',true);
        step='maker to area';await link.click();await p.waitForURL('**'+area+'#area-price');await p.waitForLoadState('load');
