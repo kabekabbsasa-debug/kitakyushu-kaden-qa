@@ -24,7 +24,7 @@ const changed=(integrated||r.request_id.startsWith('r611-'))?['/','/aircon','/ya
 const out=[];
 try{
 if(/^r655-/.test(r.request_id)){
- const paths655={mix:'/aircon-multiple',max:'/aircon-multiple',year:'/aircon-multiple',when:'/aircon-multiple',model:'/aircon-multiple',remove:'/aircon-removal',nogata:'/nogata-aircon',photo:'/yahatanishi-aircon'};
+ const paths655={mix:'/aircon-multiple',max:'/aircon-multiple',year:'/aircon-multiple',when:'/aircon-multiple',model:'/aircon-multiple',remove:'/aircon-removal',nogata:'/nogata-aircon',photo:'/yahatanishi-aircon',coldCarry:'/estimate-prep?type=refrigerator#line-memo',washCarry:'/estimate-prep?type=washing#line-memo',drumCarry:'/estimate-prep?type=drum#line-memo',drumMail:'/drum-washing-machine#visit-check'};
  for(const width of [320,390,1280]){
   const height=width===320?700:860,touch=width<700;
   const ctx=await b.newContext({viewport:{width,height},isMobile:touch,hasTouch:touch,locale:'ja-JP',deviceScaleFactor:1,serviceWorkers:'block',reducedMotion:'reduce'});
@@ -98,7 +98,8 @@ if(/^r655-/.test(r.request_id)){
      await set(key(1,'setup'),5);assert.match(await lines.nth(1).innerText(),/取り外し済み/);
      await set(key(1,'setup'),1);await set(key(1,'state'),3);
      const msg=await email();assert.match(msg,/2台目[\s\S]*油やヤニ[\s\S]*ジャンク品の個別査定/);assert.match(msg,/差し引いた受取額/);
-     await snap('email',q('#kdc-condition'),188);await cancel();row.edit=true;
+     assert.equal(await val('#kdc-detail'),'');assert.match(await q('#kdc-condition').evaluate(e=>e.parentElement.nextElementSibling.textContent),/書き直す必要/);
+     await snap('email',q('#kdc-condition'),135);await cancel();assert.doesNotMatch(await q('#kdc-condition').evaluate(e=>e.parentElement.nextElementSibling.textContent),/書き直す必要/);row.edit=true;
     }else if(task==='max'){
      await fill(0,valid);await fill(1,[6,3,1,2,1]);
      for(let j=2;j<10;j++)await q('#multi-estimate [data-add]').click();
@@ -125,10 +126,55 @@ if(/^r655-/.test(r.request_id)){
     }else if(task==='model'){
      await fill(0,valid);await fill(1,valid);await item(0).locator('input').fill('QXY655');
      assert.match(await fee(),/12,000/);assert.match(await lines.first().innerText(),/未確定/);
-     assert.equal(await review(0),'search');assert.doesNotMatch(await memo(),/QXY655/);
+     assert.equal(await review(0),'search');assert.doesNotMatch(await memo(),/QXY655/);await snap('focus',item(0).locator('.mq-model'),148);
      await item(0).locator('.mq-search button').click();assert.match(await fee(),/24,000/);
      await item(0).locator('input').fill('QXY655');
      const msg=await email();assert.match(msg,/1台目[\s\S]*型番が未確定/);await cancel();row.unknown=true;
+    }else if(task==='drumMail'){
+     const sels=q('#visit-check [data-to]');
+     await set(sels.nth(1),2);await set(sels.nth(2),2);await set(sels.nth(3),1);
+     assert.match(await q('#v-result').innerText(),/メゾネット/);assert.doesNotMatch(await q('#v-result').innerText(),/[0-9,]+円/);
+     await click(q('#v-mail'));await p.waitForURL('**/contact?type=drum#mail-form');await q('#dc-review').waitFor();
+     const text=await val('#kdc-condition');assert.match(text,/メゾネット/);assert.match(text,/80kg超/);assert.match(text,/差し引いた受取額/);assert.match(text,/ボルトがない/);
+     await q('#kdc-condition').fill(text+'\n本人の追記');await click(q('#dc-review button'));assert.equal(await val('#kdc-condition'),'本人の追記');row.drumMail=true;
+    }else if(['coldCarry','washCarry','drumCarry'].includes(task)){
+     const [kind,part,flat,last]=({coldCarry:['refrigerator','ref',1,5],washCarry:['washing','wash',1,4],drumCarry:['drum','drum',4,7]})[task];
+     if(await val('#prep61-type')!==kind)await q('#prep61-type').selectOption(kind);
+     const options=q('#r86-appliance-condition details'),carry=q('#r86-'+part+'-carry');
+     const visible=async()=>{if(!await options.evaluate(e=>e.open))await click(q('#r86-appliance-condition summary').first());};
+     await visible();const output=()=>val('#prep61-output'),ask=/費用を差し引いた受取額/;
+     const panel=q('#carry655'),photos=q('#r156-extra-photo-list'),advice=q('#prep61-advice');
+     step=task+' flat';await set(carry,flat);
+     assert(await panel.isHidden());assert.match(await output(),/階段なし/);assert.doesNotMatch(await output(),ask);
+     assert.doesNotMatch(await photos.textContent(),/冷蔵庫の搬出経路|縦型洗濯機の搬出|ドラム式の搬出/);
+     step=task+' contradiction';
+     await click(q('label:has(#prep61-stairs)'));assert(await q('#prep61-stairs').isChecked());
+     assert.match(await output(),/回答に違い/);assert.doesNotMatch(await output(),/階段なし|階段での搬出がある/);
+     assert.match(await advice.innerText(),/一致しません/);assert.match(await panel.innerText(),/一致しません/);
+     assert((await panel.locator('button').boundingBox()).height>=44);assert((await q('#edit-carry655').boundingBox()).height>=44);
+     if(part==='wash')await snap('stairs',carry,134);
+     await click(panel.locator('button'));await settle();assert(await p.evaluate(()=>document.activeElement.id==='prep61-stairs'));
+     await click(q('#edit-carry655'));await settle();assert(await carry.evaluate(e=>e===document.activeElement));
+     await set(carry,2);assert.match(await output(),ask);assert.doesNotMatch(await output(),/回答に違い/);
+     await click(q('label:has(#prep61-stairs)'));assert(!await q('#prep61-stairs').isChecked());
+     step=task+' routes';
+     for(let i=1;i<=last;i++){
+      await set(carry,i);const t=await output();
+      assert.equal(ask.test(t),i!==flat);assert.equal(await panel.isVisible(),i!==flat);
+      if(i!==flat){assert.match(await panel.innerText(),/費用を引いた受取額/);assert.match(await photos.textContent(),/搬出/)}
+      if(part==='ref'&&i===5)assert.match(await panel.innerText(),/メゾネット/);
+      if(part==='drum'&&i===1)assert.match(await panel.innerText(),/メゾネット/);
+      if(part==='drum'&&i===3)assert.match(await panel.innerText(),/エレベーター/);
+     }
+     if(part!=='wash'){
+      await set(q('#r86-'+part+'-weight'),2);assert.match(await panel.innerText(),/80kg超/);assert.match(await output(),ask);
+      if(part==='ref')await snap('heavy',carry,115);
+      await set(carry,flat);assert.match(await output(),ask);
+      await set(q('#r86-'+part+'-weight'),1);assert(await panel.isHidden());assert.doesNotMatch(await output(),ask);
+     }
+     await set(carry,flat);await click(q('label:has(#prep61-narrow)'));assert.match(await output(),/回答に違い/);
+     await safe();step=task+' switch';await q('#prep61-type').selectOption('aircon');
+     assert.doesNotMatch(await output(),/回答に違い|差し引いた受取額|メゾネット/);assert(await panel.isHidden());assert(await q('#edit-carry655').isHidden());row.carry=true;row.routes=last;
     }else if(task==='when'){
      await fill(0,valid);await fill(1,valid);
      const noMoney=async()=>{assert.doesNotMatch(await fee(),/[0-9,]+円|小計|概算合計/);assert.doesNotMatch(await memo(),/[0-9,]+円/);assert.equal(await q('.mq-breakdown [data-reason="0"]').count(),0)};
