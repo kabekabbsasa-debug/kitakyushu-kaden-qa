@@ -2124,6 +2124,15 @@ if(/^r651-/.test(r.request_id)){
     if(leading||width===390)await snap('first');
     await fit();
     if(width<700){
+     step='fixed email focus stability';
+     row.fixedFocus=await p.evaluate(()=>{
+      const a=document.querySelector('.mobile-fixed .fixed-mail');
+      if(!a||!a.offsetWidth||getComputedStyle(a).visibility==='hidden')return 'hidden';
+      const before=a.getBoundingClientRect();a.focus({preventScroll:true});const after=a.getBoundingClientRect();
+      const ok=Math.abs(before.x-after.x)<1&&Math.abs(before.y-after.y)<1&&Math.abs(before.width-after.width)<1&&Math.abs(before.height-after.height)<1;
+      a.blur();return ok?'stable':'shifted';
+     });
+     assert.notEqual(row.fixedFocus,'shifted');step='menu';
      const btn=q('header details summary').first();await btn.focus();await p.keyboard.press('Enter');const menu=q('header details').first();
      assert(await menu.evaluate(n=>n.open));await p.keyboard.press('Escape');assert(!await menu.evaluate(n=>n.open));assert(await btn.evaluate(n=>document.activeElement===n));await fit();
     }
