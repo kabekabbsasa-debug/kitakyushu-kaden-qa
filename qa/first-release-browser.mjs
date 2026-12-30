@@ -1795,6 +1795,22 @@ if(path==='/results'||path==='/broken-aircon'){
 }
 if(['/aircon','/yahatanishi-aircon','/nakama-aircon','/aircon-multiple'].includes(path)){
  const main=path==='/aircon',direct=path==='/aircon-multiple';
+ if(main){
+  step='proof price alignment';
+  const widths=js&&width===390?[360,361,375,412,430,390]:[width];
+  for(const w of widths){
+   if(widths.length>1)await p.setViewportSize({width:w,height:860});
+   const proof=await q('.ag-local .ag-pair a').evaluateAll(as=>as.map(a=>{
+    const pr=a.querySelector('b'),pic=a.querySelector('img').getBoundingClientRect();
+    const price=pr.getBoundingClientRect(),row=a.getBoundingClientRect(),range=document.createRange();
+    range.selectNodeContents(pr);const rr=range.getBoundingClientRect();
+    return {t:pr.textContent,one:price.height<=parseFloat(getComputedStyle(pr).lineHeight)+1,
+            fit:rr.right<=row.right+1&&rr.left>=pic.right-1&&pic.width>=30&&row.right<=innerWidth+1};
+   }));
+   assert.deepEqual(proof.map(v=>v.t),['12,000円','500円']);assert(proof.every(v=>v.one&&v.fit),JSON.stringify({w,proof}));await fit();
+  }
+  row.priceWidths=widths;
+ }
  if(main){assert(await q('a[href="/broken-aircon"]').filter({hasText:'古い・故障品'}).count()>=1);await snap('air','.ag-intro');}
  if(!js){
   assert(await q(direct?'.mq-fallback':main?'.ag-intro':'[data-local-price]').first().isVisible());
