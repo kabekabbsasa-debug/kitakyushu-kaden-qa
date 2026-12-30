@@ -1,6 +1,6 @@
 // Exercise entry, expansion, returning and choosing a different transaction using normal motion.
 const {webkit,chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs'),{createHash}=require('node:crypto');
-const origin='https://616a1026.kitakyushu-kaden.pages.dev';
+const origin='https://e9a0013d.kitakyushu-kaden.pages.dev';
 const report={origin,scope:'R659 continuous mobile visits at normal motion without submissions',runs:[],errors:[],frames:{}};
 (async()=>{
  for (const [engine,driver]of [['webkit',webkit],['chromium',chromium]]){
@@ -19,7 +19,7 @@ const report={origin,scope:'R659 continuous mobile visits at normal motion witho
    const y=Math.round(box.y);row.positions[label]=[y,Math.round(box.height)];assert(y>=48&&y+needed<=height-70,label+' '+JSON.stringify(box));
   };
   const snap=async(label,selector)=>{
-   if(engine!=='webkit'||width!==390)return;
+   if(engine!=='webkit'||(label==='sum'?width!==320:width!==390))return;
    const y=(await el(selector).boundingBox()).y;const buf=await p.screenshot();
    const key='journey-'+label;report.frames[key]=buf.toString('base64');
    row.screens[key]=[createHash('sha256').update(buf).digest('hex'),Math.round(y),Math.round((await el(selector).boundingBox()).y)];
@@ -47,12 +47,39 @@ const report={origin,scope:'R659 continuous mobile visits at normal motion witho
    step='docs';await tap('#payout-check a[href="/faq#r07-faq-3"]','/faq#r07-faq-3');
    assert(await el('#r07-faq-3').evaluate(e=>e.open));await inView('docs','#r07-faq-3 summary');await snap('docs','#r07-faq-3 summary');
    step='back to about';await p.goBack();await p.waitForURL(origin+'/about#payout-check');await wait();row.backPayout=true;
+   step='same home total';await p.goto(origin+'/about#r16-operator-proof');await wait();
+   const sum=await el('.sum659').boundingBox(),bar=await el('.mobile-fixed').boundingBox();
+   row.totalGap=+(bar.y-sum.y-sum.height).toFixed(1);assert(row.totalGap>=0,'total vs sticky '+row.totalGap);
+   await snap('sum','.sum659');
+   step='home after stylesheet change';await p.goto(origin+'/');await wait();
+   await tap('.reach658','/#service-nearby');await inView('areas','#service-nearby');
+   await tap('main a[href="#how-it-works"]','/#how-it-works');await inView('steps','main #how-it-works img.flow658',60);
+   await snap('steps','main #how-it-works img.flow658');
    row.pass=!row.errors.length&&!row.failed.length;
   }catch(e){row.pass=false;row.errors.push(step+' '+e.message.slice(0,205));await snap('issue','body').catch(()=>{})}
   await c.close();console.log('VISIT '+JSON.stringify(row));
  }
  }finally{await b.close()}
  }
- report.pass=report.runs.length===6&&report.runs.every(x=>x.pass);
+ report.direct=[];
+ const engine=await webkit.launch();
+ try{
+  for(const width of [320,390,430,1280]){
+   const c=await engine.newContext({viewport:{width,height:width===320?640:844},isMobile:width<700,hasTouch:width<700,locale:'ja-JP',deviceScaleFactor:1,reducedMotion:'reduce',serviceWorkers:'block'});
+   await c.route('**/*',t=>{const q=t.request(),u=new URL(q.url());return u.origin!==origin||!['GET','HEAD'].includes(q.method())||u.pathname.startsWith('/cdn-cgi/')?t.abort():t.continue()});
+   const p=await c.newPage();p.setDefaultTimeout(7500);p.setDefaultNavigationTimeout(30000);
+   const row={width,heights:[],pass:false};report.direct.push(row);
+   try{
+    const enter=await p.goto(origin+'/#actual-results');assert.equal(enter.status(),200);
+    const y=async()=>Math.round((await p.locator('#paid659').boundingBox()).y);
+    await p.evaluate(()=>document.fonts.ready.then(()=>true));
+    for(const pause of [260,380,680]){await p.waitForTimeout(pause);row.heights.push(await y())}
+    await p.screenshot();row.heights.push(await y());await p.waitForTimeout(500);row.heights.push(await y());
+    assert(row.heights.every(i=>i>48&&i<208)&&Math.max(...row.heights)-Math.min(...row.heights)<4,JSON.stringify(row.heights));row.pass=true;
+   }catch(e){row.error=e.message.slice(0,150)}finally{await c.close()}
+   console.log('DIRECT '+JSON.stringify(row));
+  }
+ }finally{await engine.close()}
+ report.pass=report.runs.length===6&&report.runs.every(x=>x.pass)&&report.direct.length===4&&report.direct.every(x=>x.pass);
  fs.mkdirSync('evidence',{recursive:true});fs.writeFileSync('evidence/summary.json',JSON.stringify(report));if(!report.pass)process.exitCode=1;
 })().catch(e=>{console.error(e.message.slice(0,140));process.exitCode=1});
