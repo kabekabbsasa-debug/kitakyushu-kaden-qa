@@ -2164,6 +2164,46 @@ if(/^r651-/.test(r.request_id)){
  }
 }
 
+if(/^r651-/.test(r.request_id)){
+ const models651=['aircon/sharp/ay-l40dm2','blu-ray-recorder/panasonic/dmr-2w101','drum-washing-machine/aqua/aqw-d8a-l','microwave/haier/jm-17j','refrigerator/aqua/aqr-14a','television/hisense/100e70s','washing-machine/aqua/aqw-g5rj','aircon/haier/jaa-cs224a'];
+ for(const [width,js] of [[320,true],[390,true],[1280,true],[390,false]]){
+  const ctx=await b.newContext({viewport:{width,height:844},locale:'ja-JP',javaScriptEnabled:js,serviceWorkers:'block',isMobile:width<700,hasTouch:width<700});
+  await ctx.route('**/*',t=>new URL(t.request().url()).origin===r.origin&&['GET','HEAD'].includes(t.request().method())?t.continue():t.abort());
+  const p=await ctx.newPage();p.setDefaultTimeout(8000);
+  for(const model of models651){
+   const path='/model/'+model,row={engine,width,path,js,identity651:true,errors:[],failedLocal:[]};
+   const err=e=>row.errors.push(String(e.message).slice(0,180)),resp=x=>{if(new URL(x.url()).origin===r.origin&&x.status()>=400)row.failedLocal.push([x.status(),new URL(x.url()).pathname]);};
+   p.on('pageerror',err);p.on('response',resp);
+   try{
+    const res=await p.goto(r.origin+path,{timeout:36000});assert.equal(res.status(),200);
+    const q=s=>p.locator(s);const hero=q('.early-cta');
+    assert(await hero.isVisible());
+    assert.deepEqual(await hero.locator('.contact-pair a').evaluateAll(aa=>aa.map(a=>a.getAttribute('href'))),['https://lin.ee/qP5vK4a','tel:07054162140']);
+    if(js){
+     assert.equal(await q('.desk651').count(),1);
+     const text=await hero.innerText();assert(text.includes('070-5416-2140')&&text.includes('毎日 9:00〜19:30')&&text.includes('不用品買取 処分お任せ北九州'));
+     assert.equal(await q('.desk651 a').getAttribute('href'),'/about');assert(await q('.desk651 a').isVisible());
+     assert.equal(await q('script[src="/assets/ga4.js"]').count(),1);
+     assert.equal(await q('script[src="/assets/ga4-config.js"]').count(),1);
+     assert.equal(await q('.desk651-phone').count(),1);
+    }else{
+     assert.equal(await q('.desk651').count(),0);
+     const text=await hero.evaluate(e=>getComputedStyle(e,'::after').content);assert(text.includes('9:00〜19:30')&&text.includes('不用品買取 処分お任せ北九州'),text);
+    }
+    const fit=async()=>{const sizes=await p.evaluate(()=>[innerWidth,document.documentElement.scrollWidth,...[...document.querySelectorAll('.contact-pair a,.desk651 a')].map(e=>e.getBoundingClientRect().height)]);assert(sizes[1]<=sizes[0]+1&&sizes.slice(2).every(h=>h>=44),JSON.stringify(sizes))};
+    await fit();
+    if(width===390||model===models651[0])await p.screenshot({path:dir+'/'+engine+'-modeldesk-'+width+'-'+model.split('/').at(-1)+(js?'':'-noscript')+'.png'});
+    if(js&&width===390){
+      await p.evaluate(()=>{for(const x of document.querySelectorAll('body>header>a,.contact-pair a,.desk651'))x.style.setProperty('font-size',parseFloat(getComputedStyle(x).fontSize)*2+'px','important')});
+      await fit();
+    }
+   }catch(e){row.errors.push(String(e.message).slice(0,200))}
+   p.off('pageerror',err);p.off('response',resp);row.pass=!row.errors.length&&!row.failedLocal.length;out.push(row);console.log('BROWSER_CASE '+JSON.stringify(row));
+  }
+  await ctx.close();
+ }
+}
+
 // R651. Reuse first-unit inputs without ever applying them to a different machine.
 if(/^r651-/.test(r.request_id))for(const width of [320,390,1280]){
  const c=await b.newContext({viewport:{width,height:844},locale:'ja-JP',isMobile:width<700,hasTouch:width<700,reducedMotion:'reduce',serviceWorkers:'block'});
