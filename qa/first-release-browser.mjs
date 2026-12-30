@@ -96,9 +96,11 @@ if(/^r656-/.test(r.request_id)){
       assert.equal(await q('#fr22-capacity-box').isVisible(),k==='refrigerator');
       await safe();row.kinds++;
      }
-     await primary('smartphone');
+     step='mobile network';await primary('smartphone');
+     if(!await q('#r73-phone-network').isVisible())await go('#r73-phone-conditions details.r73-phone-details > summary');
+     assert(await q('#r73-phone-network').isVisible());
      const index=await q('#r73-phone-network option').evaluateAll(a=>a.findIndex(x=>/^[△×]/.test(x.value)));assert(index>0);
-     await q('#r73-phone-network').selectOption({index});assert(await q('#prep61-copy').isDisabled());await primary('tv');assert(await q('#prep61-copy').isEnabled());row.gate=true;
+     await q('#r73-phone-network').selectOption({index});assert(await q('#prep61-copy').isDisabled());assert(await q('#r106-gate-warning').isVisible());await primary('tv');assert(await q('#prep61-copy').isEnabled());row.gate=true;
     }else if(task==='combo'){
      step='first';await q('#prep61-area').fill('北九州市八幡西区');await q('#prep61-brand').fill('日立');await q('#prep61-model').fill('ENTRY656');await q('#prep61-memo').fill('TESTNOTE');
      await q('#r124-aircon-bundle').evaluate(f=>{f.selectedIndex=1;f.dispatchEvent(new Event('change',{bubbles:true}))});
@@ -112,7 +114,11 @@ if(/^r656-/.test(r.request_id)){
      await snap('added','.piece656');await snap('fee','.piece656 [data-entry="r86-ref-weight"]');await safe();
      await pick('drum');step='drum';await field(1,'model').fill('QA656D');await choose(1,'r86-drum-bolts',2);await choose(1,'r86-drum-carry',3);
      t=await output();assert.match(t,/追加 1】冷蔵庫[\s\S]*QA656R[\s\S]*追加 2】ドラム式洗濯機[\s\S]*QA656D/);assert.match(t,/ボルト/);
-     await snap('review','#review656');await click(piece(0).locator('button'));step='remove';assert.doesNotMatch(await output(),/QA656R|メゾネット/);assert.match(await output(),/追加 1】ドラム/);
+     await snap('review','#review656');
+     const lineBox=await pos(q('#r155-line-open')),copyBox=await pos(q('#prep61-copy')),helpBox=await pos(q('.r29-select-memo'));
+     assert(lineBox[3]>=44&&copyBox[3]>=44&&helpBox[3]>=44);
+     assert(helpBox[1]-Math.max(lineBox[4],copyBox[4])>=5,JSON.stringify([copyBox,lineBox,helpBox]));
+     row.tapSpace=helpBox[1]-Math.max(lineBox[4],copyBox[4]);await click(piece(0).locator('button'));step='remove';assert.doesNotMatch(await output(),/QA656R|メゾネット/);assert.match(await output(),/追加 1】ドラム/);
      await go('#undo656');assert.equal(await field(0,'model').inputValue(),'QA656R');assert.equal(await field(1,'model').inputValue(),'QA656D');
      await field(0,'model').fill('QA656F');assert.doesNotMatch(await output(),/QA656R/);assert.equal(await val('#prep61-model'),'ENTRY656');
      step='copy';await setClip();await go('#prep61-copy');assert.equal(await p.evaluate(()=>window.temp656),await output());await safe();
@@ -121,8 +127,10 @@ if(/^r656-/.test(r.request_id)){
     }else if(task==='appliances'){
      step='two items';await pick('aircon');await choose(0,'r88-aircon-location',3);assert.match(await output(),/高所.*対象外/);await choose(0,'r88-aircon-removal',2);assert.match(await output(),/回答が異なる/);
      await choose(0,'r88-aircon-removal',1);assert.doesNotMatch(await output(),/回答が異なる/);
-     await pick('washing');await choose(1,'r86-wash-carry',4);assert.match(await output(),/特殊搬出/);
-     await pick('recorder');await choose(2,'r118-rec-disc',3);assert.match(await output(),/エラー|不良/);
+     await pick('washing');await choose(1,'r86-wash-carry',4);const carry=await field(1,'r86-wash-carry').inputValue();
+     assert.equal(carry,'重量80kg超・特殊な搬出の相談が必要');assert((await output()).includes('搬出場所：'+carry));
+     assert.match(await piece(1).locator('.warn656').innerText(),/費用がかかります/);assert.match(await output(),/費用を引いた受取額/);step='four';
+     await pick('recorder');await choose(2,'r118-rec-disc',3);assert.match(await output(),/ディスク読み込み不良・エラーあり/);
      await pick('microwave');await field(3,'memo').fill('QA656M');assert.match(await output(),/QA656M/);assert(await q('#add656').isDisabled());assert.equal(await q('.piece656').count(),4);
      await safe();await click(piece(2).locator('button'));assert(await q('#add656').isEnabled());await go('#undo656');assert(await q('#add656').isDisabled());
      await primary('drum');await pick('tv');await choose(0,'r118-tv-screen',3);assert.match(await output(),/通常の買取対象外/);assert.doesNotMatch(await output(),/QA656M/);row.four=true;
@@ -131,7 +139,7 @@ if(/^r656-/.test(r.request_id)){
      await field(0,'model').fill('QA656TV');await field(0,'memo').fill('TESTNOTE');
      assert(await q('#fr22-mail-handoff').isHidden());assert.match(await output(),/QA656TV/);await safe();await setClip();
      if(task==='mail'){
-      await snap('mail','#mail656');await go('#copyMail656');await p.waitForURL(r.origin+'/contact?type=refrigerator&memo=paste#mail-form');
+      await snap('mail','#mail656');await snap('below','#r07-access-photos');await go('#copyMail656');await p.waitForURL(r.origin+'/contact?type=refrigerator&memo=paste#mail-form');
       await q('#pasteNote656').waitFor();assert.equal(await val('#kdc-detail'),'');assert.equal(await val('#kdc-model'),'');
       await snap('paste','#pasteNote656');await go('#pasteNote656 button');assert(await q('#kdc-detail').evaluate(e=>e===document.activeElement));
       await q('#kdc-detail').fill('本人の追記');await q('#kdc-type').selectOption({index:1});assert.equal(await val('#kdc-detail'),'本人の追記');assert(await q('#pasteNote656').isHidden());row.paste=true;
@@ -142,11 +150,11 @@ if(/^r656-/.test(r.request_id)){
       assert.equal(await val('#prep61-model'),'ENTRY656');row.stay=true;
      }
     }else if(task==='revisit'){
-     step='arrival';assert.equal(await val('#prep61-model'),'RAS-H221M');await q('#prep61-area').fill('中間市');await pick('drum');await field(0,'memo').fill('TESTNOTE');
+     step='arrival';assert(await q('#r27-received').isVisible());assert.equal(await val('#prep61-model'),'RAS-H221M');await q('#prep61-area').fill('中間市');await pick('drum');await field(0,'memo').fill('TESTNOTE');
      await q('#prep61-model').fill('QA656A');assert.match(await output(),/QA656A/);assert.doesNotMatch(await output(),/RAS-H221M/);
      await safe();await p.reload();await idle();assert(!await q('.piece656').count());assert.doesNotMatch(await output(),/TESTNOTE|QA656A/);row.fresh=true;
     }else{
-     step='photo';await snap('air');await snap('photos','#r49-prep-examples');
+     step='photo';assert(await q('#r27-received').isHidden());await snap('air');await snap('photos','#r49-prep-examples');
      const imgs=await q('#r49-prep-examples img').evaluateAll(list=>list.map(i=>i.complete&&i.naturalWidth>0));assert.equal(imgs.length,3);assert(imgs.every(Boolean));
      await q('#prep61-model').fill('QA656A');await pick('refrigerator');await field(0,'memo').fill('TESTNOTE');
      if(mobile){
