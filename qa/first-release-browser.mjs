@@ -2159,6 +2159,10 @@ if(/^r651-/.test(r.request_id)){
        const sizes=texts.map(n=>Number.parseFloat(getComputedStyle(n).fontSize));texts.forEach((n,i)=>n.style.setProperty('font-size',sizes[i]*2+'px','important'));
        return texts.filter(n=>n.scrollWidth>n.clientWidth+2&&getComputedStyle(n).display!=='inline').map(n=>[n.nodeName,n.className,n.scrollWidth,n.clientWidth]);
       });
+      if(path==='/'){
+       row.unbrokenTitle=await q('h1 .keep651').evaluateAll(list=>list.length===2&&list.every(a=>{const r=document.createRange();r.selectNodeContents(a);return r.getClientRects().length===1}));
+       assert(row.unbrokenTitle,'heading break');
+      }
       await snap('text');await fit();assert(!row.textFit.length,JSON.stringify(row.textFit));
      }
     }
@@ -2188,6 +2192,8 @@ if(/^r651-/.test(r.request_id)){
     const q=s=>p.locator(s);const hero=q('.early-cta');
     assert(await hero.isVisible());
     assert.deepEqual(await hero.locator('.contact-pair a').evaluateAll(aa=>aa.map(a=>a.getAttribute('href'))),['https://lin.ee/qP5vK4a','tel:07054162140']);
+    row.brandLines=await q('body>header>a').evaluate(a=>{const r=document.createRange();r.selectNodeContents(a);return new Set([...r.getClientRects()].filter(d=>d.width>0).map(d=>Math.round(d.top))).size});
+    assert.equal(row.brandLines,1,'model store title');
     if(js){
      assert.equal(await q('.desk651').count(),1);
      const text=await hero.innerText();assert(text.includes('070-5416-2140')&&text.includes('毎日 9:00〜19:30')&&text.includes('不用品買取 処分お任せ北九州'));
