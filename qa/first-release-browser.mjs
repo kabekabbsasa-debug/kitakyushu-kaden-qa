@@ -1778,6 +1778,9 @@ try{
 if(path==='/'){
  step='west routes';
  assert.deepEqual(await q('.entry650 a').evaluateAll(as=>as.map(a=>a.getAttribute('href'))),['/yahatanishi-aircon#area-price','/aircon-multiple#multi-estimate','/broken-aircon']);
+ const note=q('.r104-home-hero-note');
+ assert(await note.locator('a').evaluate(a=>a.getClientRects().length===1&&a.getBoundingClientRect().right<=innerWidth));
+ if(width===1280)assert(await note.evaluate(a=>a.getBoundingClientRect().width<=516&&getComputedStyle(a).backgroundColor!=='rgba(0, 0, 0, 0)'));
  await snap('home','.entry650');
  if(js){
   await q('.entry650 a').first().click();await p.waitForURL('**/yahatanishi-aircon#area-price');await q('#aq-brand').waitFor();
@@ -1809,6 +1812,16 @@ if(['/aircon','/yahatanishi-aircon','/nakama-aircon','/aircon-multiple'].include
   const waitRow=async field=>field.locator('.mq-model-note a').waitFor({timeout:15000});
   const memo=()=>q('#multi-estimate textarea').inputValue();
   if(direct){
+   step='keep manual selections during search';
+   await sel(f,'maker',7);await sel(f,'year','2021年製');await sel(f,'size',5);await normal(f);
+   const listVals=()=>f.locator('select').evaluateAll(els=>els.map(el=>el.value));
+   const saved=await listVals();assert(saved.every(Boolean));assert.match(await price(f),/18,000/);
+   const input=f.locator('input[type=search]');
+   await input.pressSequentially('AY');
+   assert.deepEqual(await listVals(),saved);assert.doesNotMatch(await price(f),/18,000/);
+   await f.locator('.mq-search button').click();
+   assert.deepEqual(await listVals(),saved);assert.match(await price(f),/18,000/);
+   row.preserved=true;
    step='manual model';
    if(width===390){
     await p.route('**/assets/match-aircon.json',route=>route.abort());
@@ -1854,7 +1867,11 @@ if(['/aircon','/yahatanishi-aircon','/nakama-aircon','/aircon-multiple'].include
    await p.waitForFunction(()=>document.querySelector('#kdc-condition').value.includes('AY-L40DM2'));
    const v=await q('#kdc-condition').inputValue();
    assert.match(v,/1台目の型番：AY-L40DM2/);assert.match(v,/2台目の型番：AN25XMS-W/);assert.doesNotMatch(v,/円/);
-   await q('.ac-mail-review button').click();assert.equal(await q('#kdc-condition').inputValue(),'');
+   const extra=width===320?'':'QA_KEEP';
+   if(extra)await q('#kdc-condition').fill(v+'\n'+extra);
+   if(width===1280)await q('#kdc-type').selectOption({index:2});
+   else await q('.ac-mail-review button').click();
+   assert.equal(await q('#kdc-condition').inputValue(),extra);
    row.mixed=true;
   }else{
    await f.locator('.mq-search button').click();assert.doesNotMatch(await memo(),/AY-L40DM2/);
@@ -1959,6 +1976,10 @@ if(['/kitakyushu-appliance-disposal','/kitakyushu-refrigerator-disposal','/refri
   }
   step='TV disposal route';
   await checkJump('.dp-routes a[href="#television-disposal"]','#television-disposal');
+  assert(await q('#tv60-disposal-title').evaluate(t=>{
+   const r=document.createRange(),n=t.firstChild;
+   r.setStart(n,n.length-2);r.setEnd(n,n.length);return r.getClientRects().length===1;
+  }));
   if(js)await snap('tv-disposal','#tv650-route');
   await checkJump('#tv650-route a[href="#tv650-steps"]','#tv650-steps');
   await checkJump('#tv650-route a[href="#cost"]','#cost');
