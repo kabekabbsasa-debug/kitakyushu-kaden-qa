@@ -127,8 +127,14 @@ if(/^r657-/.test(r.request_id)){
      const total=await result();for(const word of ['エアコン','含みません','12,000円','1台の小計'])assert(total.includes(word),word);
      assert.match(await memo(),/【追加 1】冷蔵庫[\s\S]*2022年製[\s\S]*80kg超[\s\S]*受取額/);
      assert.doesNotMatch((await memo()).split('【追加 1】')[1],/[0-9,]+円/);
+     row.priceHeading=await q('#mq-result>span').evaluate(e=>{return [e.innerText,Math.round(e.getBoundingClientRect().height/parseFloat(getComputedStyle(e).lineHeight))]});
+     assert.equal(row.priceHeading[0],'エアコン2台中1台の小計');assert.equal(row.priceHeading[1],1);
+     assert.match(await memo(),/^エアコン2台と冷蔵庫をまとめて相談/);
      await safe();await snap('subtotal','#mq-result');await snap('fridge',piece(0));await snap('fee',extra(0,'r86-ref-weight'),126);
      step='review and copy';await review();await snap('review','#review657');await snap('mail','#mail657');
+     row.corporate=await q('.kdc-ac-corporate a').evaluate(e=>[getComputedStyle(e).color,getComputedStyle(e).backgroundColor,e.getAttribute('href')]);
+     assert.deepEqual(row.corporate,['rgb(255, 255, 255)','rgb(13, 120, 73)','/contact?type=aircon&audience=corporate']);
+     await snap('corporate','.kdc-ac-corporate');
      await extra(0,'model').fill('QA657F');await extra(0,'memo').fill('QA657NOTE');
      const message=await memo();for(const word of ['八幡西区',model,'12,000円','QA657F','QA657NOTE'])assert(message.includes(word),word);
      await clipboard();await press('#multi-estimate [data-copy]');await settle();assert.deepEqual(copied,[message]);
@@ -197,8 +203,8 @@ if(/^r657-/.test(r.request_id)){
      }else{
       step='copy denied';await q('#paste657').waitFor();assert.deepEqual(copied,[]);
       assert.equal(new URL(p.url()).pathname,path);assert.equal(await memo(),text);assert.equal(await q('#paste657').evaluate(a=>a.href),pasteURL);
-      assert.match(await q('#mailStatus657').innerText(),/コピーでき|長押し|手動/);await snap('fallback','#mail657');
-      await extra(0,'model').fill('QA657NEW');assert(await q('#paste657').isHidden());assert.doesNotMatch(await memo(),/QA657TV/);
+      assert.match(await q('#mailStatus657').innerText(),/コピーでき|長押し|手動/);assert(await q('#lineHelp657').isHidden());await snap('fallback','#mail657');
+      await extra(0,'model').fill('QA657NEW');assert(await q('#paste657').isHidden());assert(await q('#lineHelp657').isVisible());assert.doesNotMatch(await memo(),/QA657TV/);
       assert.match(await memo(),/QA657NEW/);await press('#copyMail657');await q('#paste657').waitFor();
       await field(1,'state').selectOption({index:1});assert(await q('#paste657').isHidden());assert.match(await result(),/24,000円/);
       step='original routes';await field(1,'state').selectOption({index:2});await press(piece(0).locator('button'));
