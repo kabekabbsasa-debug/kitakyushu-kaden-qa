@@ -26,11 +26,17 @@ async function run(b,width,motion,route){
    return {top:Math.round(box.top),center:Math.round(y),scroll:Math.round(scrollY),hit:el.contains(node),visible:Math.round(visualViewport.pageTop),node:node?.tagName};
   });
   const before=await probe();await p.waitForTimeout(350);
-  const pic=await p.screenshot(),s=await probe();
-  const digest=createHash('sha256').update(pic).digest('hex');
-  const record={tag,before,after:s,digest};row.result.push(record);
-  if(width===390&&(motion==='reduce'||route==='direct'))report.frames[route+'-'+tag]=pic.toString('base64');
-  assert(s.hit&&before.hit&&s.center>66&&s.center<774&&Math.abs(before.scroll-s.scroll)<=1&&Math.abs(s.scroll-s.visible)<=1);
+  const stationary=await probe();
+  const control=motion==='reduce'&&tag==='cases';
+  if(control)await p.waitForTimeout(2300);
+  const pic=control?null:await p.screenshot(),s=await probe();
+  if(control){
+   assert(s.scroll===before.scroll&&s.hit&&s.center>66&&s.center<774,'without taking a screenshot');
+  }
+  const digest=pic?createHash('sha256').update(pic).digest('hex'):null;
+  const record={tag,before,stationary,after:s,digest,control};row.result.push(record);
+  if(pic&&width===390&&(motion==='no-preference'||route==='direct'))report.frames[route+'-'+tag]=pic.toString('base64');
+  assert(s.hit&&before.hit&&stationary.hit&&s.center>66&&s.center<774&&Math.abs(before.scroll-s.scroll)<=1&&Math.abs(s.scroll-s.visible)<=1);
  };
  try{
   const response=await p.goto(origin+(route==='direct'?'/#how-it-works':'/'));
@@ -47,6 +53,14 @@ async function run(b,width,motion,route){
   }
   await watch('main #how-it-works img.flow658','steps',route==='tap'&&!row.jump);
   assert.equal(row.result.length,new Set(row.result.map(t=>t.digest)).size);
+  if(route==='tap'){
+   assert(row.jump);
+   await q('main .mosaic654').evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+   await p.waitForTimeout(1400);
+   await q('main .mosaic654').tap();
+   await p.waitForURL(origin+'/results?region=yahatanishi#case15-filter-top');
+   row.casesPressed=true;
+  }
   row.pass=true;
  }catch(err){report.errors.push([width,route,motion,err.message.slice(0,205)])}finally{await c.close()}
 }
