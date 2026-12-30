@@ -2566,7 +2566,10 @@ if(/^r652-/.test(r.request_id)){
    assert.equal(row.endY.length,2);
    if(width===390)assert(Math.max(...row.endY)<740);
    if(js){
-    await snap('start');step='direct comparison';
+    await snap('start');
+    step='fields';await q('#case15-filter-top').evaluate(n=>n.scrollIntoView({block:'start',behavior:'instant'}));await snap('fields');
+    row.edges=await q('.case-filter-fields :is(input,select)').evaluateAll(els=>els.map(e=>[Math.round(e.getBoundingClientRect().right),Math.round(e.getBoundingClientRect().height)]));assert(row.edges.every(([x,y])=>x<=width&&y>=44));
+    step='direct comparison';
     await tap(q('#pair652'));
     const table=q('#case-compare-panel table'),n=async()=>table.locator('thead th').count();
     assert.equal(await n(),3);await fit();await snap('compare');
@@ -2597,14 +2600,24 @@ if(/^r652-/.test(r.request_id)){
     step='direct transaction';
     await p.goto(r.origin+'/results#yn-hitachi-23-22-12000');await q('#yn-hitachi-23-22-12000').waitFor({state:'visible'});
     await tap(q('#yn-hitachi-23-22-12000 .same652'));assert.equal(await n(),3);await fit();
+    step='same hash return';
+    await q('#case-type-filter').selectOption({label:'洗濯機'});assert(await q('#yn-hitachi-23-22-12000').isHidden());
+    await tap(table.locator('a').last());await q('#yn-hitachi-23-22-12000').waitFor({state:'visible'});assert.equal(await q('#case-type-filter').inputValue(),'');
+    await tap(q('#case-compare-clear'));await q('#case-word-filter').fill('JA-W16AM');
+    const win=q('#kokurakita-haier-window-ac');await tap(win.locator('.case-compare-toggle'));await tap(win.locator('.show652'));
+    assert.equal(await q('#next652 a').count(),1);assert.equal(await q('#next652 a').first().getAttribute('href'),'/aircon#more-aircon-conditions');
+    assert((await q('#next652').textContent()).includes('窓枠部品'));await tap(q('#case-compare-clear'));
+    await tap(q('#pair652'));
     await tap(q('#next652 a').first());await p.waitForURL('**/yahatanishi-aircon#area-price');
     assert(await q('#area-price').isVisible());row.reached=true;
    }else{
     assert.equal(await q('article.case-card:visible').count(),90);
     assert(await q('#pair652').isHidden());assert(await q('#yn-hitachi-23-22-7000 .mine652').isVisible());
+    assert.equal(await q('#yn-hitachi-23-22-7000 .mine652').getAttribute('href'),'/yahatanishi-aircon#yahatanishi-aircon-price');
+    assert.equal(await q('#case-yahatanishi-daikin-f22dtes .mine652').getAttribute('href'),'/broken-aircon#conditions');
     if(width===390)await snap('static');
    }
-  }catch(e){row.errors.push(step+' '+String(e.message).slice(0,240));await snap('error').catch(()=>{});}
+  }catch(e){row.errors.push(step+' '+String(e.message).slice(0,240));row.causes=await p.evaluate(()=>[...document.querySelectorAll('main *')].filter(e=>e.getBoundingClientRect().right>innerWidth+.1||e.scrollWidth>e.clientWidth+20&&e.getBoundingClientRect().width>0&&e.clientWidth>0).slice(0,14).map(e=>[e.id||e.className||e.tagName,e.clientWidth,e.scrollWidth,Math.round(e.getBoundingClientRect().right)])).catch(()=>[]);await snap('error').catch(()=>{});}
   row.pass=!row.errors.length&&!row.failedLocal.length;out.push(row);console.log('BROWSER_CASE '+JSON.stringify(row));await c.close();
  }
 }
