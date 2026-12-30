@@ -152,6 +152,20 @@ if(/^r655-/.test(r.request_id)){
      assert(await q('.v-short').isVisible());await safe();
      const output=()=>val('#prep61-output'),ask=/費用を差し引いた受取額/;
      const panel=q('#carry655'),photos=q('#r156-extra-photo-list'),advice=q('#prep61-advice');
+     await p.evaluate(()=>document.fonts.ready.then(()=>true));
+     const labelReport=await p.evaluate(()=>{
+      const ctx=document.createElement('canvas').getContext('2d');
+      const fields=[...document.querySelectorAll('.r86-appliance-fields select')].filter(e=>e.getBoundingClientRect().width);
+      const options=fields.flatMap(f=>{
+       const c=getComputedStyle(f),rect=f.getBoundingClientRect();
+       ctx.font=c.fontWeight+' '+c.fontSize+' '+c.fontFamily;
+       const available=rect.width-parseFloat(c.paddingLeft)-parseFloat(c.paddingRight)-22;
+       return [...f.options].slice(1).map(o=>({ok:o.hasAttribute('label')&&o.label.length<=11&&o.value===o.textContent.trim(),gap:Math.round(available-ctx.measureText(o.label).width),field:f.id}));
+      });
+      return {fields:fields.length,options:options.length,bad:options.filter(o=>!o.ok||o.gap<0).slice(0,3),margin:Math.min(...options.map(o=>o.gap))};
+     });
+     assert(labelReport.fields===(part==='drum'?4:6)&&!labelReport.bad.length,JSON.stringify(labelReport));
+     row.labels=labelReport.options;row.room=labelReport.margin;
      step=task+' flat';await set(carry,flat);
      assert(await panel.isHidden());assert.match(await output(),/階段なし/);assert.doesNotMatch(await output(),ask);
      assert.doesNotMatch(await photos.textContent(),/冷蔵庫の搬出経路|縦型洗濯機の搬出|ドラム式の搬出/);
@@ -170,6 +184,8 @@ if(/^r655-/.test(r.request_id)){
       await set(carry,i);const t=await output();await safe();
       assert(await carry.evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1}),'select crosses the screen');
       row.widthsChecked=(row.widthsChecked||0)+1;
+      const exact=await carry.evaluate(e=>e.selectedOptions[0].textContent.trim());
+      assert(t.includes(exact),'changed condition in memo');
       assert.equal(ask.test(t),i!==flat);assert.equal(await panel.isVisible(),i!==flat);
       if(i!==flat){assert.match(await panel.innerText(),/費用を引いた受取額/);assert.match(await photos.textContent(),/搬出/)}
       if(part==='ref'&&i===5)assert.match(await panel.innerText(),/メゾネット/);
