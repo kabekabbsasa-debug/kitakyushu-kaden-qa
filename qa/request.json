@@ -1,5 +1,6 @@
 {
   "mode": "smoke",
   "scope": "navigation-and-contact-visibility",
-  "request_id": "r657-followup-20261231-01"
+  "followup": "webkit-position",
+  "request_id": "r657-followup-20261231-02"
 }
