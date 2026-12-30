@@ -36,13 +36,18 @@ if(/^r655-/.test(r.request_id)){
    const q=s=>p.locator(s),val=s=>q(s).inputValue(),settle=()=>p.waitForTimeout(170);
    const safe=async()=>{
     assert(await p.evaluate(()=>!/QA_LOCAL_ONLY|2027-02-1[0-5]|QXY655/.test(JSON.stringify([location.href,sessionStorage,localStorage,window.dataLayer]))),'unexpected transfer');
-    assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'viewport');
+    const errWidth=await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1?[innerWidth,document.documentElement.scrollWidth,...[...document.querySelectorAll('main *')].filter(e=>e.getBoundingClientRect().right>innerWidth+1).slice(-5).map(e=>[e.id||e.tagName,e.className,e.offsetWidth])]:null);
+    assert(!errWidth,'viewport '+JSON.stringify(errWidth));
    };
    const set=(loc,i)=>loc.selectOption({index:i});
    const click=async x=>{await x.evaluate(e=>e.scrollIntoView({block:'center',behavior:'instant'}));await p.waitForTimeout(75);await(touch?x.tap():x.click());};
    const snap=async(label,el,align=94)=>{
     if(width!==390&&!(width===320&&label==='mixed'))return;
-    await el.evaluate((e,offset)=>scrollTo({top:scrollY+e.getBoundingClientRect().top-offset,behavior:'instant'}),align);await settle();
+    await p.evaluate(()=>document.fonts.ready.then(()=>true));await settle();
+    for(let attempt=0;attempt<3;attempt++){
+     await el.evaluate((e,offset)=>scrollTo({top:scrollY+e.getBoundingClientRect().top-offset,behavior:'instant'}),align);await settle();
+     const rect=await el.boundingBox();if(Math.abs(rect.y-align)<3)break;
+    }
     await p.screenshot({path:dir+'/'+engine+'-'+width+'-'+label+'-655.png'});
    };
    const fs655=q('.mq-cards fieldset'),item=i=>fs655.nth(i),key=(i,k)=>item(i).locator('[data-key='+k+']'),lines=q('.mq-breakdown li'),result=q('#mq-result'),memo=()=>val('#multi-estimate textarea');
@@ -142,7 +147,10 @@ if(/^r655-/.test(r.request_id)){
      if(await val('#prep61-type')!==kind)await q('#prep61-type').selectOption(kind);
      const options=q('#r86-appliance-condition details'),carry=q('#r86-'+part+'-carry');
      const visible=async()=>{if(!await options.evaluate(e=>e.open))await click(q('#r86-appliance-condition summary').first());};
-     await visible();const output=()=>val('#prep61-output'),ask=/費用を差し引いた受取額/;
+     await visible();
+     assert.equal(await q('#fr22-capacity-box').isVisible(),kind==='refrigerator','unexpected litres');
+     assert(await q('.v-short').isVisible());await safe();
+     const output=()=>val('#prep61-output'),ask=/費用を差し引いた受取額/;
      const panel=q('#carry655'),photos=q('#r156-extra-photo-list'),advice=q('#prep61-advice');
      step=task+' flat';await set(carry,flat);
      assert(await panel.isHidden());assert.match(await output(),/階段なし/);assert.doesNotMatch(await output(),ask);
@@ -159,7 +167,9 @@ if(/^r655-/.test(r.request_id)){
      await click(q('label:has(#prep61-stairs)'));assert(!await q('#prep61-stairs').isChecked());
      step=task+' routes';
      for(let i=1;i<=last;i++){
-      await set(carry,i);const t=await output();
+      await set(carry,i);const t=await output();await safe();
+      assert(await carry.evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1}),'select crosses the screen');
+      row.widthsChecked=(row.widthsChecked||0)+1;
       assert.equal(ask.test(t),i!==flat);assert.equal(await panel.isVisible(),i!==flat);
       if(i!==flat){assert.match(await panel.innerText(),/費用を引いた受取額/);assert.match(await photos.textContent(),/搬出/)}
       if(part==='ref'&&i===5)assert.match(await panel.innerText(),/メゾネット/);
@@ -174,6 +184,7 @@ if(/^r655-/.test(r.request_id)){
      }
      await set(carry,flat);await click(q('label:has(#prep61-narrow)'));assert.match(await output(),/回答に違い/);
      await safe();step=task+' switch';await q('#prep61-type').selectOption('aircon');
+     assert(!await q('#fr22-capacity-box').isVisible());row.capacity=true;
      assert.doesNotMatch(await output(),/回答に違い|差し引いた受取額|メゾネット/);assert(await panel.isHidden());assert(await q('#edit-carry655').isHidden());row.carry=true;row.routes=last;
     }else if(task==='when'){
      await fill(0,valid);await fill(1,valid);
