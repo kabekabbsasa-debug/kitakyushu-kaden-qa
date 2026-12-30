@@ -23,6 +23,69 @@ const integrated=is629||r.request_id.startsWith('r622-');
 const changed=(integrated||r.request_id.startsWith('r611-'))?['/','/aircon','/yahatanishi-aircon','/refrigerator','/washing-machine','/drum-washing-machine','/television']:[];
 const out=[];
 try{
+if(!production && r.origin==="https://1bd564d6.kitakyushu-kaden.pages.dev" && r.request_id==='r654-preview-20261230-03'){
+// Supplement to the completed full preview checks for this exact immutable R654 preview.
+// This test has a single additional request ID, and is never selected for a production run.
+const paths654 = ["/", "/about", "/air-purifier", "/air-purifier-daikin", "/air-purifier-dyson", "/air-purifier-panasonic", "/air-purifier-sharp", "/aircon", "/aircon-corona", "/aircon-daikin", "/aircon-fujitsu", "/aircon-haier", "/aircon-hisense", "/aircon-hitachi", "/aircon-iris-ohyama", "/aircon-mitsubishi", "/aircon-mitsubishi-heavy", "/aircon-model-year-guide", "/aircon-moving-sell-guide", "/aircon-multiple", "/aircon-panasonic", "/aircon-removal", "/aircon-sharp", "/aircon-toshiba", "/amplifier", "/areas", "/blu-ray-recorder", "/blu-ray-recorder-panasonic", "/blu-ray-recorder-regza", "/blu-ray-recorder-sharp", "/blu-ray-recorder-sony", "/broken-aircon", "/broken-smartphone", "/camera", "/case-aqua-aqr-s36r-wakamatsu", "/case-aqua-aqw-s7e4-yahatanishi", "/case-aqua-aqw-s7r-wakamatsu", "/case-daikin-f22dtes-broken-yahatanishi", "/case-dmm-dks-4k50dg6-wakamatsu", "/case-dyson-pure-humidify-cool-tobata", "/case-grandline-afr-60l01wh-yahatahigashi", "/case-hisense-hr-g1501em-kokurakita", "/case-hisense-ob-ha22bk1-wakamatsu", "/case-hitachi-r-v32tv-yahatanishi", "/case-hitachi-ras-aj22m-wakamatsu", "/case-hitachi-ras-jt50x2e5-yahatanishi", "/case-hitachi-ras-wm40k2e8-yahatanishi", "/case-koizumi-kor-2601-wakamatsu", "/case-panasonic-nr-e41ex1-kokurakita", "/case-sharp-2b-c10gw1-wakamatsu", "/case-sharp-4t-c50ch1-moji", "/case-tiger-jbh-g102-wakamatsu", "/case-toshiba-ras-e221e1d-yahatanishi", "/case-twinbird-mw-fs18-kokurakita", "/clothes-dryer", "/clothes-dryer-models", "/coffee-maker", "/coffee-maker-siroca", "/coffee-maker-zojirushi", "/computer", "/contact", "/contact-complete", "/dehumidifier", "/dehumidifier-corona", "/dehumidifier-iris-ohyama", "/dehumidifier-panasonic", "/dehumidifier-sharp", "/drum-washer-transport", "/drum-washing-machine", "/drum-washing-machine-aqua", "/drum-washing-machine-haier", "/drum-washing-machine-hitachi", "/drum-washing-machine-maxzen", "/drum-washing-machine-panasonic", "/drum-washing-machine-sharp", "/drum-washing-machine-toshiba", "/estimate-prep", "/faq", "/freezer", "/freezer-aqua", "/freezer-haier", "/freezer-maxzen", "/freezer-mitsubishi", "/game-console", "/gas-stove", "/home-appliances", "/ipad-buyback-check", "/kdc-missing-navigation-654", "/kitakyushu-appliance-disposal", "/kitakyushu-refrigerator-disposal", "/microwave", "/microwave-haier", "/microwave-hitachi", "/microwave-iris-ohyama", "/microwave-panasonic", "/microwave-sharp", "/microwave-toshiba", "/microwave-twinbird", "/microwave-yamazen", "/models", "/nakama-aircon", "/nakama-kaden", "/nogata-aircon", "/printer", "/privacy", "/projector", "/refrigerator", "/refrigerator-aqua", "/refrigerator-haier", "/refrigerator-hisense", "/refrigerator-hitachi", "/refrigerator-iris-ohyama", "/refrigerator-maxzen", "/refrigerator-mitsubishi", "/refrigerator-moving-prep", "/refrigerator-nitori", "/refrigerator-panasonic", "/refrigerator-sharp", "/refrigerator-toshiba", "/refrigerator-washing-machine-set", "/refrigerator-yamada", "/results", "/rice-cooker", "/rice-cooker-hitachi", "/rice-cooker-iris-ohyama", "/rice-cooker-mitsubishi", "/rice-cooker-panasonic", "/rice-cooker-sharp", "/rice-cooker-tiger", "/rice-cooker-toshiba", "/rice-cooker-zojirushi", "/smartphone", "/smartphone-buyback-check", "/smartphone-sale-prep", "/speaker", "/television", "/television-funai", "/television-hisense", "/television-iris-ohyama", "/television-lg", "/television-orion", "/television-panasonic", "/television-recorder-sale-prep", "/television-regza", "/television-sharp", "/television-sony", "/television-tcl", "/vacuum-cleaner", "/vacuum-cleaner-dyson", "/vacuum-cleaner-hitachi", "/vacuum-cleaner-irobot", "/vacuum-cleaner-makita", "/vacuum-cleaner-panasonic", "/vacuum-cleaner-shark", "/vr-goggles", "/wakamatsu-aircon", "/wakamatsu-seven-appliances", "/washing-machine", "/washing-machine-aqua", "/washing-machine-haier", "/washing-machine-hisense", "/washing-machine-hitachi", "/washing-machine-iris-ohyama", "/washing-machine-maxzen", "/washing-machine-nitori", "/washing-machine-panasonic", "/washing-machine-sharp", "/washing-machine-toshiba", "/washing-machine-twinbird", "/washing-machine-water-drain", "/washing-machine-yamada", "/yahatanishi-aircon", "/yahatanishi-kaden", "/yahatanishi-refrigerator", "/yahatanishi-washing-machine"];
+console.log('SUPPLEMENTAL_NAVIGATION_654 full menu coverage with depth check. Full preview QA: 52729995011');
+assert.equal(paths654.length,175);assert.equal(new Set(paths654).size,175);
+let cursor654=0;
+async function mobile654(){
+ const c=await b.newContext({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true,locale:'ja-JP',serviceWorkers:'block',reducedMotion:'reduce'});
+ await c.route('**/*',a=>new URL(a.request().url()).origin===r.origin&&a.request().method()==='GET'?a.continue():a.abort());
+ while(cursor654<paths654.length){
+  const path=paths654[cursor654++],p=await c.newPage(),row={engine,path,width:390,height:844,menu654:true,errors:[],failedLocal:[]};
+  const menu=p.locator('header details[data-nav654]'),toggle=menu.locator('summary'),nav=menu.locator('nav'),close=menu.locator('.exit654'),veil=menu.locator('.veil654');
+  p.setDefaultTimeout(4400);p.setDefaultNavigationTimeout(24000);
+  const ready=()=>p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true)))));
+  const center=async el=>{
+   const a=await el.boundingBox();assert(a&&a.width>=44&&a.height>=44&&a.y>=-1&&a.x>=-1&&a.y+a.height<=845&&a.x+a.width<=391,'outside viewport '+JSON.stringify(a));
+   let point=[a.x+a.width/2,a.y+a.height/2];
+   assert(await el.evaluate((e,[x,y])=>e.contains(document.elementFromPoint(x,y)),point),'hit target');return point;
+  };
+  const tap=async pt=>{await p.touchscreen.tap(...pt);await ready()};
+  const open=async()=>{assert(await menu.evaluate(a=>a.open));assert(await nav.isVisible()&&await toggle.locator('.dismiss654').isVisible());};
+  const closed=async()=>{assert(!await menu.evaluate(a=>a.open));assert(!(await nav.isVisible())&&!(await veil.isVisible()));assert.equal(p.url(),r.origin+path)};
+  let stage='load';
+  p.on('pageerror',e=>row.errors.push(e.message.slice(0,140)));
+  p.on('response',x=>{const u=new URL(x.url());if(u.origin===r.origin&&x.status()>=400&&u.pathname!==path)row.failedLocal.push([x.status(),u.pathname])});
+  try{
+   const res=await p.goto(r.origin+path);
+   assert.equal(res.status(),path==='/kdc-missing-navigation-654'?404:200);
+   await p.evaluate(()=>document.fonts.ready.then(()=>true));await ready();
+   await closed();
+   const depth=['/','/aircon','/yahatanishi-aircon'].includes(path);
+   if(depth){
+    stage='start at nonzero position';
+    await p.evaluate(()=>scrollTo({top:970,behavior:'instant'}));
+    await p.waitForFunction(()=>Math.abs(scrollY-970)<2);await p.waitForTimeout(200);await ready();
+    row.start=await p.evaluate(()=>scrollY);assert(Math.abs(row.start-970)<2,'did not scroll');
+   }
+   stage='repeat tap';const pos=await center(toggle);await tap(pos);await open();
+   const a=await center(toggle);assert(Math.abs(a[0]-pos[0])<=1&&Math.abs(a[1]-pos[1])<=1);
+   if(depth)await p.screenshot({path:dir+'/'+engine+'-'+(path.slice(1)||'home')+'-scrolled-open654.png'});
+   await tap(pos);await closed();row.same=true;
+   stage='menu scroll and close';await tap(pos);await open();
+   await nav.evaluate(a=>a.scrollTop=a.scrollHeight);await ready();
+   await tap(await center(close));await closed();row.bottom=true;
+   stage='tap outside';await tap(pos);await open();
+   let outside=await p.evaluate(()=>{for(const pt of [[3,186],[387,220],[4,826]])if(document.elementFromPoint(...pt)?.matches('.veil654'))return pt});
+   assert(outside,'background');await tap(outside);await closed();row.away=true;
+   if(depth){
+    await p.waitForTimeout(160);row.finish=await p.evaluate(()=>scrollY);
+    assert(Math.abs(row.finish-row.start)<=2,'position changed');
+    await p.screenshot({path:dir+'/'+engine+'-'+(path.slice(1)||'home')+'-scrolled-close654.png'});
+   }
+  }catch(e){row.errors.push(stage+' '+e.message.slice(0,160));await p.screenshot({path:dir+'/'+engine+'-'+(path.slice(1)||'home')+'-fail654.png'}).catch(()=>{})}
+  row.pass=!row.errors.length&&!row.failedLocal.length;
+  out.push(row);console.log('BROWSER_CASE '+JSON.stringify(row));await p.close();
+ }
+ await c.close();
+}
+await Promise.all([mobile654(),mobile654(),mobile654()]);
+assert.equal(out.length,175);
+
+}else{
 if(/^r654-/.test(r.request_id)){
  const context654=async(origin,width,height,js=true)=>{
   const ctx=await b.newContext({viewport:{width,height},isMobile:true,hasTouch:true,deviceScaleFactor:1,locale:'ja-JP',javaScriptEnabled:js,serviceWorkers:'block',reducedMotion:'reduce'});
@@ -2992,6 +3055,7 @@ if(/^r(653|654)-/.test(r.request_id)){
  }
 }
 
+}
 }finally{await b.close();fs.writeFileSync(dir+'/browser-'+engine+'.json',JSON.stringify({engine,total:out.length,pass:out.filter(x=>x.pass).length,rows:out},null,2));}
 if(!out.length||out.some(x=>!x.pass))process.exitCode=1;
 
