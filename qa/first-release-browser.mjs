@@ -2664,6 +2664,30 @@ if(/^r653-/.test(r.request_id)){
     const note=await q('#prep61-output').inputValue();assert.match(note,/ES-7S1/);assert.doesNotMatch(note,/2024年製/);
    }
    await fit();row.yearGuard=true;
+   step='outside published years';
+   await p.goto(r.origin+path);await q('#v-code').fill('ES-7S1');await tap(q('#v-found button').first());
+   assert(!await btn.count());assert.doesNotMatch(await ans(),/参考表の範囲外|円/);
+   await q('#v-area').selectOption({index:1});
+   for(const [i,index] of [1,1,0,4].entries())await fields.nth(i).selectOption({index});
+   await q('#v-year').selectOption('2021');assert.match(await ans(),/2021年製は参考表の範囲外/);assert.doesNotMatch(await ans(),/円|この型番には/);
+   assert(await btn.isVisible());await fit();
+   await tap(btn);assert.equal(await q('#v-year').inputValue(),'');assert(!await btn.count());
+   assert.equal(await q('#v-area').inputValue(),'八幡西区');assert.equal(await q('#v-code').inputValue(),'ES-7S1');
+   assert.deepEqual(await fields.evaluateAll(xs=>xs.map(x=>x.selectedIndex)),[1,1,0,4]);
+   await q('#v-year').selectOption('2021');
+   if(width===390){
+    await tap(q('#v-mail'));await p.waitForURL('**/contact?type=drum#mail-form');await q('#dc-review').waitFor();
+    assert.equal(await q('#kdc-year').inputValue(),'2021年製');assert.match(await q('#kdc-condition').inputValue(),/参考表の範囲外のため、ラベルで要確認/);
+   }else{
+    await tap(q('#v-next'));await p.waitForURL('**/estimate-prep?*#line-memo');await q('.v-received').waitFor();
+    assert.equal(await q('#prep61-year').inputValue(),'');assert.equal(await q('#prep61-area').inputValue(),'北九州市八幡西区');
+    assert.doesNotMatch(await q('#prep61-output').inputValue(),/2021年製/);
+    step='manually corrected area';
+    await q('#prep61-area').fill('中間市');await q('#prep61-model').fill('ES-S7J');
+    assert.equal(await q('#prep61-area').inputValue(),'中間市');assert(!await q('.v-received').count());
+    assert.doesNotMatch(await q('#prep61-output').inputValue(),/ES-7S1|八幡西区/);row.edited=true;
+   }
+   await fit();row.yearEdge653=true;
   }catch(e){row.errors.push(step+' '+String(e.message).slice(0,260));}
   row.pass=!row.errors.length&&!row.failedLocal.length;out.push(row);console.log('BROWSER_CASE '+JSON.stringify(row));await c.close();
  }
@@ -2695,15 +2719,19 @@ if(/^r653-/.test(r.request_id)){
      const url=new URL(await link.getAttribute('href'),r.origin);
      assert.equal(url.pathname,'/estimate-prep');assert.equal(url.hash,'#photo-guide');
      assert.equal(url.searchParams.get('model'),model);assert.equal(url.searchParams.get('type'),kind);assert.equal(url.searchParams.size,3);
-     assert(url.searchParams.get('brand'));await fit();return link;
+     assert(url.searchParams.get('brand'));
+     const view=await link.evaluate(a=>{const s=getComputedStyle(a);return [s.color,s.backgroundColor,Math.round(a.getBoundingClientRect().height)]});
+     assert.equal(view[0],'rgb(255, 255, 255)');assert.equal(view[1],'rgb(0, 94, 77)');
+     assert(view[2]>=44&&view[2]<=104,'photo action height '+view[2]);row.action653=view;
+     await fit();return link;
     };
     step='same path variants';
     for(const m of ['JR-SY15AL','JR-SY15AR'])await item(m,'refrigerator');
     step='unlisted';
     await input.fill('QTEST653-X');await q('#r27-unlisted').waitFor();
     const fallback=async()=>new URL(await q('#r27-unlisted-link').getAttribute('href'),r.origin);
-    assert.equal((await fallback()).searchParams.get('model'),'QTEST653-X');
-    for(const code of ['000-0000-0000','０００－００００－００００','sample@example.invalid']){
+    assert(!(await fallback()).searchParams.has('model'));
+    for(const code of ['000-0000-0000','０００－００００－００００','sample@example.invalid','S_N-123456']){
      await input.fill(code);await q('#r28-unlisted-type').selectOption('aircon');
      const link=await fallback();assert(!link.searchParams.has('model'));assert.equal(link.searchParams.get('type'),'aircon');
     }
@@ -2771,6 +2799,48 @@ if(/^r653-/.test(r.request_id)){
    row.pass=!row.errors.length&&!row.failedLocal.length;out.push(row);console.log('BROWSER_CASE '+JSON.stringify(row));await p.close();
   }
   await c.close();
+ }
+}
+
+if(/^r653-/.test(r.request_id)){
+ for(const width of [320,390,1280]){
+  const path='/models',c=await b.newContext({viewport:{width,height:844},locale:'ja-JP',isMobile:width<700,hasTouch:width<700,reducedMotion:'reduce',serviceWorkers:'block'});
+  await c.route('**/*',z=>new URL(z.request().url()).origin===r.origin&&['GET','HEAD'].includes(z.request().method())?z.continue():z.abort());
+  const p=await c.newPage();p.setDefaultTimeout(11000);p.setDefaultNavigationTimeout(35000);
+  const row={engine,width,path,js:true,task653:true,errors:[],failedLocal:[]};
+  p.on('pageerror',e=>row.errors.push(e.message.slice(0,190)));
+  p.on('response',x=>{if(new URL(x.url()).origin===r.origin&&x.status()>=400)row.failedLocal.push([x.status(),new URL(x.url()).pathname]);});
+  const q=s=>p.locator(s),tap=async el=>{await el.evaluate(e=>e.scrollIntoView({block:'center',behavior:'instant'}));await el.click()};
+  let step='model';
+  try{
+   await p.goto(r.origin+path);
+   const field=q('#model-query'),link=q('#r27-unlisted-link');
+   if(width===320){
+    step='known speaker';
+    await field.fill('NS-2000A');
+    const btn=q('.model-result-item').filter({hasText:'NS-2000A'}).locator('a.r26-result-assess').first();
+    await btn.waitFor({timeout:40000});await tap(btn);await p.waitForURL('**/speaker?unit=sp-yamaha-ns-2000a#r183-intake');await p.waitForLoadState('load');
+    assert.equal(await q('#r183-brand').inputValue(),'YAMAHA');assert.equal(await q('#r183-model').inputValue(),'NS-2000A');
+    assert.match(await q('#r183-output').inputValue(),/NS-2000A/);
+    await q('#r183-model').fill('test-input');assert.doesNotMatch(await q('#r183-output').inputValue(),/NS-2000A/);
+   }else{
+    step='unlisted';await field.fill('QTEST653-X');await q('#r27-unlisted').waitFor({timeout:40000});
+    const type=width===390?'aircon':'speaker';await q('#r28-unlisted-type').selectOption(type);
+    assert(!(await link.getAttribute('href')).includes('QTEST'));await tap(link);
+    if(type==='aircon'){
+     await p.waitForURL('**/estimate-prep?*#photo-guide');await p.waitForLoadState('load');
+     assert(!p.url().includes('QTEST'));assert.equal(await q('#prep61-model').inputValue(),'QTEST653-X');
+     assert.equal(await q('#prep61-type').inputValue(),'aircon');
+     assert.equal(await p.evaluate(()=>sessionStorage.getItem('kdc:pending-model')),null);
+     await p.reload();assert((await q('#prep61-model').inputValue())!=='QTEST653-X');
+    }else{
+     await p.waitForURL('**/speaker#r183-intake');await p.waitForLoadState('load');
+     assert.equal(await q('#r183-model').inputValue(),'');assert.equal(await q('#r183-brand').inputValue(),'');
+    }
+   }
+   row.destination=true;
+  }catch(e){row.errors.push(step+' '+String(e.message).slice(0,260));await p.screenshot({path:dir+'/'+engine+'-'+width+'-task-error653.png'}).catch(()=>{});}
+  row.pass=!row.errors.length&&!row.failedLocal.length;out.push(row);console.log('BROWSER_CASE '+JSON.stringify(row));await c.close();
  }
 }
 
