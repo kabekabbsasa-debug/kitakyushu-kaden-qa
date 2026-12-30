@@ -24,7 +24,7 @@ const changed=(integrated||r.request_id.startsWith('r611-'))?['/','/aircon','/ya
 const out=[];
 try{
 if(/^r659-/.test(r.request_id)){
-for(const [width,height,js] of [[390,844,true],[320,640,true],[1280,900,true],[390,844,false],[430,932,true]]){
+for(const [width,height,js] of [[390,844,true],[320,640,true],[1280,900,true],[390,844,false],[430,932,true],[360,740,true]]){
  const mobile=width<700;
  const c=await b.newContext({viewport:{width,height},javaScriptEnabled:js,isMobile:mobile,hasTouch:mobile,locale:'ja-JP',reducedMotion:'reduce',serviceWorkers:'block'});
  await c.route('**/*',rt=>{const req=rt.request(),u=new URL(req.url());return u.origin===r.origin&&!u.pathname.startsWith('/cdn-cgi/')&&['GET','HEAD'].includes(req.method())?rt.continue():rt.abort()});
@@ -42,7 +42,15 @@ for(const [width,height,js] of [[390,844,true],[320,640,true],[1280,900,true],[3
  let step='records';
  try{
    await direct('/#actual-results');
-   await below('#paid659');if(width===390)assert((await q('#paid659').boundingBox()).y<208);
+   assert.equal(await q('link[href="/round250-home-min.css"][rel="stylesheet"]').count(),1);
+   assert.equal(await q('link[href="/round250-home-min.css"][media="print"]').count(),0);
+   row.directY=[];
+   for(const ms of [0,320,620]){
+    if(ms)await p.waitForTimeout(ms);
+    await below('#paid659');const y=(await q('#paid659').boundingBox()).y;
+    row.directY.push(Math.round(y));if(width===390)assert(y<208,'entry '+y);
+   }
+   assert(Math.max(...row.directY)-Math.min(...row.directY)<4,JSON.stringify(row.directY));
    assert.equal(await q('#actual-results .item659').count(),4);
    assert.equal(await q('a.record651').getAttribute('href'),'/results#yahatanishi-hitachi-ac');
    await q('.item659 img').first().evaluate(e=>e.decode().then(()=>true));await snap('journal');
@@ -65,7 +73,7 @@ for(const [width,height,js] of [[390,844,true],[320,640,true],[1280,900,true],[3
     await choose('separate');await check('作業費の確認が必要です');
     await cost.fill('1,500');await check('受取額の計算結果　10,500円');
     await fit();
-    await show(q('#offer659'));if(width>=390)await snap('math');
+    await show(q('#offer659'));if(width<390)await show(res);await snap('math');
     await choose('net');await check('受取額の計算結果　12,000円');assert(!await cost.isVisible());
     await choose('separate');assert.equal(await cost.inputValue(),'');await check('作業費の確認が必要です');
     await cost.fill('１２０００');await check('受取額の計算結果　0円');
@@ -78,6 +86,12 @@ for(const [width,height,js] of [[390,844,true],[320,640,true],[1280,900,true],[3
    step='duo';
    await direct('/about#r16-operator-proof');await below('#r34-operator-heading');if(width===390)assert((await q('#r34-operator-heading').boundingBox()).y<208);
    assert.equal(await q('.duo659 a').count(),2);assert.match(await q('#r34-operator-evidence').innerText(),/12,000円[\s\S]*500円[\s\S]*12,500円[\s\S]*取り外し状況/);
+   if(mobile){
+    const total=await q('.sum659').boundingBox(),sticky=await q('.mobile-fixed').boundingBox();
+    assert(total&&sticky);
+    row.totalBottom=Math.ceil(total.y+total.height);row.actionsTop=Math.floor(sticky.y);
+    assert(row.totalBottom<=row.actionsTop,'sum under actions '+JSON.stringify([row.totalBottom,row.actionsTop]));
+   }
    await snap('duo');
    if(width===390&&js){
     await p.addStyleTag({content:'#main :is(a,span,b,h2,label,legend,p,summary){font-size:150%!important}'});await fit();
