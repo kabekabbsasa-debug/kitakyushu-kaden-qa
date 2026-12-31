@@ -144,7 +144,8 @@ if(/^r665-/.test(r.request_id)){
 {
  const ac='/model/aircon/mitsubishi/msz-gv2223',ref='/model/refrigerator/toshiba/gr-a460fz';
  const cases=[
- ['west',ac,390],['two',ac,320],['memory',ref,430],['other',ref,390],['variant','/model/refrigerator/haier/jr-sy15ar',320],
+ ['none','/model/drum-washing-machine/hisense/hwf-d120xl-w',320],
+ ['outside',ac,390],['some',ac,430],['west',ac,390],['two',ac,320],['memory',ref,430],['other',ref,390],['variant','/model/refrigerator/haier/jr-sy15ar',320],
  ['direct','/model/aircon/daikin/s564atcv-w',390],['outdoor','/model/aircon/daikin/s36xtev-w',390],
  ['bolts','/model/drum-washing-machine/sharp/es-w114',390],['fallback',ac,320],['expire',ref,390],['manual',ref,390],['limit',ac,430],['exception','/model/drum-washing-machine/haier/jw-td90sa',320],['older','/model/drum-washing-machine/hisense/hwf-d120xl-w',390]
  ];
@@ -170,6 +171,12 @@ if(/^r665-/.test(r.request_id)){
   let step='load';
   try{
    if(key==='fallback')await c.addInitScript(()=>{Object.defineProperty(Storage.prototype,'setItem',{value:()=>{throw Error('disabled')}});Object.defineProperty(navigator,'clipboard',{value:undefined})});
+   const more=['none','outside','some'].includes(key);
+   if(more){
+    await go('/model/drum-washing-machine/haier/jw-td90sa');
+    await sel('region','yahatanishi');await sel('year','2020');await sel('parts',1);await sel('access',1);
+    await q('[data-kdc-check] form button[type=submit]').tap();
+   }
    if(['memory','other','expire','manual'].includes(key)){
     await go(ac);await sel('region','nakama');await sel('access','high');
     const save=q('[data-kdc-check] form button[type=submit]');await save.tap();await save.tap();
@@ -183,15 +190,18 @@ if(/^r665-/.test(r.request_id)){
    await go(path);step='settings';
    await sel('region',key==='other'?'nogata':['memory','expire','manual'].includes(key)?'nakama':key==='direct'?'ashiya':'yahatanishi');
    await sel('year',key==='older'?'2020':'2024');await sel('parts',1);await sel('state',1);
-   await sel('access',key==='west'?'high':key==='two'?'removed':1);
+   await sel('access',['west','outside','some'].includes(key)?'high':key==='two'?'removed':1);
    if(key==='west'){
     await q('#add665').evaluate(b=>window.scrollBy({top:b.getBoundingClientRect().top-390,behavior:'instant'}));
     await p.waitForTimeout(300);await p.screenshot({path:dir+'/'+engine+'-390-west-entry-house665.png'});
    }
    step='open';await open();assert.equal(await cards.count(),1);await check();
    assert(await button('相談文を確認').isDisabled());
-   const known=q('#visit665 .known665');assert.equal(await known.count(),key==='memory'?1:0);
+   const known=q('#visit665 .known665');assert.equal(await known.count(),key==='memory'||more?1:0);
    if(key==='west')await snap('start');
+   if(key==='none'){
+    await cards.first().locator('summary').tap();await pick(0,5,2);
+   }
    if(key==='exception'||key==='older'){
     await cards.first().locator('summary').tap();
     await pick(0,5,1);
@@ -209,9 +219,10 @@ if(/^r665-/.test(r.request_id)){
    }
    if(key==='variant'){await cards.first().locator('summary').tap();await pick(0,3,2);await snap('model');}
    step='add';
-   if(key==='memory'){await known.tap();assert.equal(await known.count(),0);}
+   if(key==='memory'||more){await known.tap();assert.equal(await known.count(),0);}
    else await choose(key==='bolts'?3:['west','two','limit'].includes(key)?0:1);
    assert.equal(await cards.count(),2);
+   if(key==='some')await choose(4);
    if(key==='west'){await pick(1,2,1);await pick(1,8,1);await pick(1,6,2);await pick(1,0,3);await choose(1);await pick(2,4,2);await pick(2,7,2);}
    if(key==='two'){await pick(1,2,4);await pick(1,2,2);}
    if(key==='bolts'){await pick(1,5,2);await pick(1,7,2);await snap('edit');}
@@ -236,18 +247,27 @@ if(/^r665-/.test(r.request_id)){
     await texts.evaluate(t=>t.scrollTop=t.scrollHeight);
     await snap('end');
    }
+   if(more){
+    assert.match(s,/製造3年超/);
+    if(key==='some'){assert.match(s,/テレビ/);assert.match(s,/受取額/);assert.doesNotMatch(s,/どの機器も/);}
+    else{
+     assert.match(s,/今回はどの機器も対象外/);assert.doesNotMatch(s,/1台ずつ|受取額|金額/);
+     if(key==='outside')assert.match(s,/高所での取り外しは依頼しません/);
+     await texts.evaluate(t=>t.scrollTop=t.scrollHeight);await snap('end');
+    }
+   }
    step='contact';
    assert.equal(await dialog.locator('a[href^="tel:"]').getAttribute('href'),'tel:07054162140');
    if(key==='fallback'){
     await button('メールに入れて確認').tap();assert(await dialog.getByText('空のメールフォームを開く').isVisible());
     await button('相談文をコピーしてLINEへ').tap();await dialog.getByText('LINEを開く').waitFor();
     assert.equal(await dialog.getByText('LINEを開く').getAttribute('href'),'https://lin.ee/qP5vK4a');assert.equal(await texts.inputValue(),s);
-   }else if(['west','memory','variant','other'].includes(key)){
+   }else if(more||['west','memory','variant','other'].includes(key)){
     await button('メールに入れて確認').tap();
     await q('#receipt665').waitFor({timeout:15000});assert.equal(p.url(),r.origin+'/contact?type=bundle&source=visit665#mail-form');
     const area=await q('#kdc-area').inputValue(),d=await q('#kdc-detail').inputValue();
     assert.equal(area,key==='other'?'直方市':key==='memory'?'中間市':'八幡西区');
-    assert.equal(await q('#kdc-count').inputValue(),key==='west'?'3台':'2台');
+    assert.equal(await q('#kdc-count').inputValue(),key==='west'||key==='some'?'3台':'2台');
     assert.equal(area+'で、'+d,s);assert.equal(await p.evaluate(()=>sessionStorage.getItem('kdc:catalog-visit:1')),null);
     await q('#kdc-area').fill('門司区');assert(!(await q('#kdc-detail').inputValue()).includes(area));
     if(key==='west'){
@@ -271,12 +291,13 @@ if(/^r665-/.test(r.request_id)){
  }];
  const answers665=await Promise.allSettled(sets665.map(f=>f()));
  for(const x of answers665)if(x.status==='rejected')throw x.reason;
- assert.equal(out.filter(x=>x.house665).length,14);
+ assert.equal(out.filter(x=>x.house665).length,17);
  assert.equal(out.filter(x=>x.search665).length,6);
- assert.equal(out.length,20);
+ assert.equal(out.length,23);
  if(out.some(x=>!x.pass))throw Error('R665 focus check failed');
 }
 const extra665=out.splice(0);
+if(production||r.request_id!=="r665-preview-20261231-04"){
 
 if(/^r(664|665)-/.test(r.request_id)){
  const tasks=[
@@ -7744,6 +7765,7 @@ if(active661){
 out.push(...apfRows,...r664rows);
 }
 
+}
 out.push(...extra665);
 }finally{await b.close();fs.writeFileSync(dir+'/browser-'+engine+'.json',JSON.stringify({engine,total:out.length,pass:out.filter(x=>x.pass).length,rows:out},null,2));}
 if(!out.length||out.some(x=>!x.pass))process.exitCode=1;
