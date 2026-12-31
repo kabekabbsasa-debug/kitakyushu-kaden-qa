@@ -193,6 +193,15 @@ async()=>{
    assert.equal((await params()).get('year'),key==='manual'?null:year);
    await field('冷却状態').selectOption('unknown');assert.doesNotMatch(await read(),/円/);
    await field('冷却状態').selectOption('normal');assert.equal(await read(),amount);
+   const note=await panel.locator('.kdc-fridge-p01-warning').innerText();
+   if(amount.includes('円'))assert.match(note,/参考価格/);
+   else {assert.doesNotMatch(note,/参考価格|下限保証/);assert.match(note,/搬出経路/);}
+   const fits=await field('冷却状態').evaluate(el=>{
+      const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d'),style=getComputedStyle(el);
+      ctx.font=style.fontSize+' '+style.fontFamily;
+      return ctx.measureText(el.selectedOptions[0].label).width+42<=el.clientWidth;
+   });
+   assert(fits);row.noteChecked=true;
    row.result=amount;
    await p.evaluate(()=>document.fonts.ready.then(()=>true));
    await result.evaluate(e=>{document.activeElement?.blur();window.scrollBy({top:e.getBoundingClientRect().top-395,behavior:'instant'})});
@@ -309,7 +318,10 @@ async()=>{
    assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'page overflow');
    assert(await focus.evaluate(e=>e.getBoundingClientRect().width>0&&e.scrollWidth<=e.clientWidth+2),'content overflow');
    row.image=engine+'-'+width+'-'+key+'-photo667.png';
+   row.noCaptureStart=await focus.evaluate(e=>Math.round(e.getBoundingClientRect().top));
+   await p.waitForTimeout(850);
    row.before=await focus.evaluate(e=>Math.round(e.getBoundingClientRect().top));
+   row.noCaptureDelta=row.before-row.noCaptureStart;
    await p.screenshot({path:dir+'/'+row.image,caret:'initial',timeout:8500});
    row.after=await focus.evaluate(e=>Math.round(e.getBoundingClientRect().top));
    step='edit';
@@ -1065,7 +1077,7 @@ if(/^r(665|666|667)-/.test(r.request_id)){
  if(out.some(x=>!x.pass))throw Error('R665 focus check failed');
 }
 const extra665=out.splice(0);
-if(production||r.request_id!=="r667-preview-20270101-03"){
+if(production||r.request_id!=="r667-preview-20270101-04"){
 
 if(/^r(664|665|666|667)-/.test(r.request_id)){
  const tasks=[
