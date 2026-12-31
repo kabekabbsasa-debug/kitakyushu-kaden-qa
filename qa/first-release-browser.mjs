@@ -85,6 +85,7 @@ const tasks667=[async()=>{
     await q('#case-type-filter').selectOption('エアコン');
     await q('#case-condition-filter').selectOption('故障');
     await q('#case-photo-filter').selectOption('with');await match([daikin]);
+    await word.fill('だいきん');await match([daikin]);row.kana=true;
     await word.fill('ダイキン Ｆ２２ＤＴＥＳ－Ｗ７');await match([daikin]);
     await word.fill('ダイキン');await match([daikin]);focus=q('#'+daikin);
     const text=(await focus.innerText()).replace(/\s/g,'');
@@ -194,12 +195,38 @@ async()=>{
    await field('冷却状態').selectOption('normal');assert.equal(await read(),amount);
    row.result=amount;
    await p.evaluate(()=>document.fonts.ready.then(()=>true));
-   await result.evaluate(e=>{document.activeElement?.blur();window.scrollBy({top:e.getBoundingClientRect().top-376,behavior:'instant'})});
+   await result.evaluate(e=>{document.activeElement?.blur();window.scrollBy({top:e.getBoundingClientRect().top-395,behavior:'instant'})});
    await p.waitForTimeout(300);
    assert(await result.evaluate(e=>{const a=e.getBoundingClientRect();return a.top>40&&a.bottom<innerHeight-60&&e.scrollWidth<=e.clientWidth+2}),'price visibility');
    assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'horizontal overflow');
    row.image=engine+'-'+width+'-'+key+'-price667.png';
-   await p.screenshot({path:dir+'/'+row.image,caret:'initial',timeout:8500});row.checked=true;
+   row.visible=await result.evaluate(e=>{
+     const a=e.getBoundingClientRect(),list=document.querySelector('#model-results');
+     return list.scrollHeight<=list.clientHeight+2&&[a.top+6,(a.top+a.bottom)/2,a.bottom-6].every(y=>e.contains(document.elementFromPoint(a.left+a.width/2,y)));
+   });
+   assert(row.visible,'price clipped');
+   await p.screenshot({path:dir+'/'+row.image,caret:'initial',timeout:8500});
+   await panel.locator('.back667').click();
+   assert.equal(await panel.count(),0);assert.equal(await button.getAttribute('aria-expanded'),'false');
+   assert(await button.evaluate(e=>document.activeElement===e&&e.contains(document.elementFromPoint(e.getBoundingClientRect().left+20,e.getBoundingClientRect().top+18))));
+   if(key==='carry'){
+    const list=p.locator('#model-results .model-result-item');
+    await p.locator('#model-query').fill('R-HW');
+    await list.nth(1).waitFor({state:'attached'});
+    const total=await list.count();
+    const prices=p.locator('#model-results .model-result-item button',{hasText:'製造年から査定条件と目安を確認'});
+    const choice=prices.nth(1);
+    const initial=await choice.getAttribute('aria-label');
+    await choice.click();
+    assert.equal(await p.locator('#model-results .model-result-item:visible').count(),1);
+    await p.locator('.kdc-fridge-p01 .back667').click();
+    assert.equal(await p.locator('#model-results .model-result-item:visible').count(),total);
+    assert.equal(await choice.getAttribute('aria-label'),initial);
+    assert.equal(await p.locator('#model-query').inputValue(),'R-HW');
+    assert(await choice.evaluate(e=>document.activeElement===e));
+    row.listRestored=total;
+   }
+   row.restored=true;row.checked=true;
   }catch(e){
    row.errors.push(e.message.slice(0,330));
    await p.screenshot({path:dir+'/'+engine+'-'+width+'-'+key+'-error-price667.png',timeout:5000}).catch(()=>{});
@@ -233,6 +260,11 @@ async()=>{
    return u.origin===r.origin&&['GET','HEAD'].includes(req.method())&&!/^\/(api|cdn-cgi)\//.test(u.pathname)?rt.continue():rt.abort();
   });
   const p=await c.newPage(),q=s=>p.locator(s),v=id=>q('#prep61-'+id).inputValue();
+  async function choose(id,index){
+   const field=q('#'+id);
+   await field.evaluate(e=>{for(let a=e.parentElement;a;a=a.parentElement)if(a.tagName==='DETAILS')a.open=true;});
+   await field.selectOption({index});
+  }
   p.setDefaultTimeout(8500);
   p.on('pageerror',e=>row.errors.push(e.message.slice(0,160)));
   p.on('response',z=>{if(z.status()>=400&&z.url().startsWith(r.origin+'/'))row.failedLocal.push(z.status()+' '+z.url().split('?')[0])});
@@ -297,13 +329,55 @@ async()=>{
     assert.equal(await v('model'),'');assert.equal(await v('memo'),'');
    }else{
     if(key==='removed'){
-     await q('#r88-aircon-removal').selectOption({index:1});
+     await choose('r88-aircon-cooling',1);
+     assert.match(await v('output'),/清掃が必要/);
+     await choose('r88-aircon-cooling',3);
+     await q('#prep61-fault').check();
+     assert.match(await v('output'),/清掃が必要/);
+     await q('#model667-state').uncheck();
+     assert.doesNotMatch(await v('output'),/清掃が必要/);
+     await choose('r88-aircon-removal',1);
      assert.equal(await q('#prep61-removed').isChecked(),false);
      assert.doesNotMatch(await v('output'),/すでに取り外し・取り外し済み/);
+    }
+    if(key==='local'){
+     await choose('r88-aircon-cooling',5);
+     assert.match(await v('output'),/取り外し済みで動作未確認/);
+     assert.doesNotMatch(await v('output'),/現在設置中|正常・清掃/);
+     await choose('r88-aircon-removal',1);
+     assert(await q('#mixed-air667').isVisible());
+     assert.match(await v('output'),/取り外し状況は回答が異なるため要確認/);
+     assert.doesNotMatch(await v('output'),/取り外し済みで動作未確認|設置中・取り外しも相談したい|取り外し済み：室内機/);
+     await choose('r88-aircon-cooling',1);
+     assert(await q('#mixed-air667').isHidden());
+     assert.match(await v('output'),/設置中・取り外しも相談したい/);
+     assert.doesNotMatch(await v('output'),/取り外し状況は回答が異なるため要確認/);
+     assert.match(await v('output'),/主要部品あり/);
+    }
+    if(key==='cold'||key==='suffix'){
+     await choose('r86-ref-inner',3);
+     assert.doesNotMatch(await v('output'),/動作・汚れ：/);
+     assert.match(await v('output'),/付属品：/);
+     await choose('r86-ref-inner',2);
+     assert.doesNotMatch(await v('output'),/付属品：必要な部品/);
+     await choose('r115-ref-year',2);
+     assert.equal(await v('year'),key==='cold'?'2023年製':'');
+     await choose('r86-ref-carry',2);
+     assert.doesNotMatch(await v('output'),/階段なし/);
+    }
+    if(key==='screen'||key==='disc'){
+     await choose(key==='screen'?'r118-tv-screen':'r118-rec-disc',3);
+     assert.doesNotMatch(await v('output'),/動作・汚れ：/);
+     assert.match(await v('output'),/主要部品あり/);
+     await choose(key==='screen'?'r118-tv-accessories':'r118-rec-remote',2);
+     assert.doesNotMatch(await v('output'),/主要部品あり/);
     }
     if(key==='washer'){
      await q('#model667-state').uncheck();
      assert.doesNotMatch(await v('output'),/すべて正常/);
+     await choose('r86-wash-hoses',2);
+     assert.doesNotMatch(await v('output'),/必要な部品が揃っている/);
+     assert.match(await v('output'),/特殊搬出/);
     }
     await q('#prep61-model').fill('訂正後');
    }
@@ -991,7 +1065,7 @@ if(/^r(665|666|667)-/.test(r.request_id)){
  if(out.some(x=>!x.pass))throw Error('R665 focus check failed');
 }
 const extra665=out.splice(0);
-if(production||r.request_id!=="r666-preview-20261231-05"){
+if(production||r.request_id!=="r667-preview-20270101-03"){
 
 if(/^r(664|665|666|667)-/.test(r.request_id)){
  const tasks=[
