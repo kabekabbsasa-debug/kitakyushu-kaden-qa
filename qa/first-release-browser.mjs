@@ -92,9 +92,30 @@ const tasks666=[async()=>{
     if(setup==='high')assert.match(original,/高所.*対象外/);
     if(setup==='removed')assert.match(original,/取り外し済/);
     assert.equal(await val('detail'),'');
+    await btn.evaluate(b=>{
+     window.events666=[];
+     for(const action of ['pointerdown','pointerup','click'])document.addEventListener(action,e=>{
+      const box=b.getBoundingClientRect();
+      window.events666.push({action,expected:b.contains(e.target),node:e.target.localName,y:Math.round(e.clientY),buttonTop:Math.round(box.top)});
+     },true);
+    });
     await f('detail').fill('午前希望');
     await btn.click();const text=await val('detail');
-    assert(text.startsWith('午前希望\n'));
+    row.trace=await p.evaluate(()=>window.events666);
+    row.typed=text.startsWith('午前希望');row.matchedFirstTap=row.trace.some(e=>e.action==='click'&&e.expected);
+    assert(text.startsWith('午前希望\n'),JSON.stringify(row.trace));assert(row.matchedFirstTap);
+    if(key==='normal'){
+     row.stable=[];
+     for(const m of ['tap','click','Enter']){
+      await f('detail').fill('午前希望');
+      await btn.evaluate(e=>e.scrollIntoView({behavior:'instant',block:'center'}));
+      await p.waitForTimeout(300);
+      const usable=await btn.evaluate(e=>{const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))});
+      assert(usable);
+      if(m==='tap')await btn.tap();else if(m==='Enter')await btn.press(m);else await btn.click();
+      assert.equal(await val('detail'),text);row.stable.push(m);
+     }
+    }
     assert.doesNotMatch(text,/取り外しもお願い/);
     assert.match(text,setup==='high'?/高所での取り外しは依頼しません/:setup==='removed'?/取り外し済みの機器の買取条件/:/取り外しが必要な場合/);
     await btn.click();assert.equal(await val('detail'),text);
@@ -660,7 +681,7 @@ if(/^r(665|666)-/.test(r.request_id)){
  if(out.some(x=>!x.pass))throw Error('R665 focus check failed');
 }
 const extra665=out.splice(0);
-if(production||r.request_id!=="r666-preview-20261231-04"){
+if(production||r.request_id!=="r666-preview-20261231-05"){
 
 if(/^r(664|665|666)-/.test(r.request_id)){
  const tasks=[
