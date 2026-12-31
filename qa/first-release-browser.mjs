@@ -38,7 +38,7 @@ for(const [width,height,js]of [[320,640,true],[390,844,true],[1280,900,true],[39
  const fit=async()=>{let n=await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth);assert(n<=1,'overflow '+n)};
  const go=async (el,pos='center')=>{await el.evaluate((a,block)=>a.scrollIntoView({behavior:'instant',block}),pos);await p.waitForTimeout(130)};
  const press=async el=>{await go(el);if(mobile)await el.tap();else await el.click();await fit()};
- const snap=async tag=>{if(!js||!mobile)return;await p.evaluate(async()=>{for(const img of document.querySelectorAll('main img')){const x=img.getBoundingClientRect();if(x.width>0&&x.y<innerHeight&&x.bottom>0)await Promise.race([img.decode(),new Promise((_,reject)=>setTimeout(()=>reject(Error('visible image timeout '+img.getAttribute('src'))),5500))])}});await p.waitForTimeout(180);await p.screenshot({path:dir+'/'+engine+'-'+width+'-'+tag+'660.png'})};
+ const snap=async tag=>{if(!js||!mobile)return;await p.evaluate(async()=>{for(const img of document.querySelectorAll('main img')){if(img.closest('details:not([open])')||img.checkVisibility?.()===false)continue;const x=img.getBoundingClientRect();if(x.width>0&&x.y<innerHeight&&x.bottom>0)await Promise.race([img.decode(),new Promise((_,reject)=>setTimeout(()=>reject(Error('visible image timeout '+img.getAttribute('src'))),5500))])}});await p.waitForTimeout(180);await p.screenshot({path:dir+'/'+engine+'-'+width+'-'+tag+'660.png'})};
  console.log('SCENE '+JSON.stringify(row));let step='load';
  try{
   const resp=await p.goto(r.origin+path);assert.equal(resp.status(),200);if(!production)assert.match(resp.headers()['x-robots-tag']||'',/noindex/i);
@@ -48,7 +48,12 @@ for(const [width,height,js]of [[320,640,true],[390,844,true],[1280,900,true],[39
    const target=duo?'.note660':'#actual-results .item659:last-child strong';
    assert(await q(target).isVisible());const last=await q(target).boundingBox();
    if(mobile){const ft=await q('.mobile-fixed').boundingBox();row.clearance=Math.floor(ft.y-last.y-last.height)}
-   if(js)await snap(duo?'note':'records');
+   if(js&&mobile){
+    const covers=q(duo?'.duo659 a img':'#actual-results .item659 img');assert.equal(await covers.count(),duo?2:4);
+    for(const img of await covers.all()){assert(await img.isVisible());await img.evaluate(e=>Promise.race([e.decode().then(()=>e.naturalWidth>0),new Promise((_,bad)=>setTimeout(()=>bad(Error('record photo timeout')),5500))])).then(ok=>assert(ok))}
+    await snap(duo?'note':'records');
+    if(duo||width>=390)assert(row.clearance>=12,'clearance '+row.clearance)
+   }
    await go(q(target));assert(await q(target).evaluate(e=>{let t=e.getBoundingClientRect();return e.contains(document.elementFromPoint(t.left+4,t.top+t.height/2))}));
   }else{
    const talk=path==='/contact',root=q('[data-view660]'),choices=root.locator('button'),cards=root.locator('[data-panel660]');
@@ -71,7 +76,7 @@ for(const [width,height,js]of [[320,640,true],[390,844,true],[1280,900,true],[39
       assert.match(await pane.innerText(),/高所[\s\S]*対象外/);assert((await pane.locator('a').first().getAttribute('href')).endsWith('#removal-note'));
      }
      if(i===1&&path==='/yahatanishi-aircon'||i===1&&talk||i===3&&path==='/aircon-removal'||i===2&&path==='/aircon'){
-      await go(root,'start');await snap('switch-'+path.slice(1));
+      await go(root,'start');row.guideTop=Math.round((await root.boundingBox()).y);if(!talk)assert(row.guideTop>=62&&row.guideTop<=150,'guide '+row.guideTop);await snap('switch-'+path.slice(1));
      }
     }
     step='local fallback';
@@ -200,16 +205,24 @@ for(const [width,height] of [[320,640],[390,844],[1280,900]]){
   step='capacity';await cell(1,4).selectOption({index:4});assert.match(await phone(),/高所/);
   await q('#mq-power').selectOption('stopped');assert.doesNotMatch(await memo(),/[0-9,]+円/);assert.match(await phone(),/通電/);
   await q('#mq-power').selectOption({index:0});await cell(1,4).selectOption({index:2});assert.equal(await memo(),old);
+  step='capture';
+  await p.evaluate(()=>document.activeElement?.blur());await p.waitForTimeout(350);
+  for(const [id,tag]of [['#mq-result','ledger'],['#phone660','phone']]){
+   const pos=()=>q(id).evaluate(e=>Math.round(e.getBoundingClientRect().y));
+   await q(id).evaluate(e=>window.scrollBy({top:e.getBoundingClientRect().top-110,behavior:'instant'}));
+   await p.waitForTimeout(370);
+   const before=await pos();
+   assert(before>=65&&before<=160,'view '+tag+' '+before);
+   await snap(tag);row[tag+'Frame']=[before,await pos()];
+  }
   step='contact';await go(q('#mq-consult .ask660[href="#review657"]'));await p.waitForTimeout(230);
   assert(await q('#review657 textarea').isVisible());assert.equal(await memo(),old);assert.match(await q('#mq-consult h3').innerText(),/写真がなくても/);
   assert.equal(await q('#offer660').getAttribute('href'),'/about#payout-check');
   assert.equal(await q('#offer660').getAttribute('target'),'_blank');
   assert.equal(new URL(p.url()).hash,'#review657');await fit();
-  step='capture';
-  await q('#phone660').evaluate(e=>e.scrollIntoView({behavior:'instant',block:'start'}));
-  await p.evaluate(()=>scrollBy({top:-112,behavior:'instant'}));await p.waitForTimeout(310);
-  await snap('phone');
-  await q('#mq-result').evaluate(e=>e.scrollIntoView({behavior:'instant',block:'start'}));await p.waitForTimeout(310);await snap('ledger');
+  await p.waitForTimeout(480);
+  row.reviewTop=Math.round((await q('#review657 textarea').boundingBox()).y);
+  assert(row.reviewTop>=0&&row.reviewTop<height-60,'review '+row.reviewTop);
   row.conditional=true;
  }catch(e){row.errors.push(step+' '+e.message.slice(0,195));await snap('mixed-error').catch(()=>{})}
  row.pass=!row.errors.length&&!row.failedLocal.length;out.push(row);console.log('BROWSER_CASE '+JSON.stringify(row));await c.close();
@@ -249,10 +262,21 @@ for(const [width,height] of [[320,640],[390,844],[1280,900]]){
    if(model.endsWith('r-v32tv')){assert.equal(await trade.getAttribute('data-relation'),'base');assert.match(await trade.innerText(),/R-V32TV\(N\)[\s\S]*11,000円/)}
    if(model.endsWith('ras-h221m')){assert.equal(await trade.getAttribute('data-relation'),'exact');assert.match(await trade.innerText(),/4,000円[\s\S]*取り外し費/)}
    if(js){
+    step='short660';
+    const status=q('[data-kdc-check] [data-result]');
+    const start=await status.innerText();
+    assert.match(start,/個別に確認する項目/);
+    assert.equal((start.match(/個別に確認/g)||[]).length,1);
+    for(const detail of ['訪問地域','製造年・掲載価格帯','動作・汚れ・故障状態','主要付属品・部品','設置・階段・通路'])assert(start.includes(detail),detail);
+    if(width===320)assert((await status.boundingBox()).height<165,'long status');
     step='visit';
     await tap(q('.path660 a[href="#visit660"]'));await p.waitForURL('**#visit660',{timeout:4500});
     await reg.selectOption('nakama');await reg.selectOption(region);
     if(via==='high')await q('select[name=access]').selectOption('high');
+    const changed=await status.innerText();
+    assert.equal(changed.includes('訪問地域'),!['yahatanishi','nakama','nogata'].includes(region));
+    if(via==='high')assert.match(changed,/高所の取り外しは対応不可[\s\S]*はしご/);
+    row.short660=true;
     await fit();step=via;
     await tap(q('.own660 a[href^="'+(via==='mail'?'/contact':'/estimate-prep')+'"]'));
     await p.waitForURL(via==='mail'?r.origin+'/contact#mail-form':/\/estimate-prep\?/,{timeout:10000});await p.waitForLoadState('load');
