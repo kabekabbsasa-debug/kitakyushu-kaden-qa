@@ -1122,11 +1122,11 @@ const measureDate=async p=>p.evaluate(()=>[Date.now(),performance.getEntriesByTy
    step='received';
    assert.equal(await value(item),type);assert.equal(await value(year),date);
    const text=await value(memo);
-   for(const fact of ['縦型洗濯機',cap,use,way])assert(text.includes(fact),'missing '+fact);
+   for(const fact of (mail?['縦型洗濯機',cap,use,way]:['縦型洗濯機',cap,use]))assert(text.includes(fact),'missing '+fact);
    assert.doesNotMatch(text,/円|[￥¥]|5,000|6,000|13,000|AQW-S7E4|八幡西区/);
    if(!mail){
     const message=await value('#prep61-output');
-    for(const fact of [date,cap,use,way])assert(message.includes(fact),'missing in photo memo '+fact);
+    assert(await q('#prep61-stairs').isChecked());assert.doesNotMatch(message,/特になし／未確認/);for(const fact of [date,cap,use,'階段での搬出がある'])assert(message.includes(fact),'missing in photo memo '+fact);
     assert.doesNotMatch(message,/5,000円|6,000円|13,000円/);
    }
    const blank=mail?['#kdc-person','#kdc-company','#kdc-email','#kdc-phone','#kdc-area','#kdc-model']:['#prep61-area','#prep61-brand','#prep61-model'];
@@ -1141,9 +1141,12 @@ const measureDate=async p=>p.evaluate(()=>[Date.now(),performance.getEntriesByTy
     await q(year).fill(revised);await q(memo).fill(note);await q(memo).blur();
     if(mail)await q(item).selectOption('冷蔵庫');
     else{
+     await q('#prep61-stairs').evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));await p.waitForTimeout(260);
+     await q('#prep61-stairs').uncheck();
      await q('#prep61-brand').fill('確認用');await q('#prep61-brand').blur();
      const message=await value('#prep61-output');
      assert(message.includes(revised)&&message.includes(note),'manual corrections missing in prepared memo');
+     assert.doesNotMatch(message,/特になし／未確認|階段での搬出がある/);row.correctedRoute=true;
      for(const old of [date,cap,use])assert(!message.includes(old),'old value in prepared memo');
     }
     assert.equal(await value(year),revised);assert.equal(await value(memo),note);
