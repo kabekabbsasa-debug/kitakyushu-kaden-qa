@@ -67,7 +67,7 @@ for(const code of ["ras-2211tm","ras-2212tm","ras-2811tm","ras-2812tm"]){
  assert.equal(out.length,16);
 }
 const apfRows=out.splice(0);
-if((r.origin==="https://e031f232.kitakyushu-kaden.pages.dev" && !production && /^r663-preview-20261231-0[3-9]$/.test(r.request_id))){
+if((r.origin==="https://299b70d7.kitakyushu-kaden.pages.dev" && !production && /^r663-preview-20261231-0[3-9]$/.test(r.request_id))){
 {
  for(const [key,width] of [['west',390],['mix',320],['hold',390],['single',430],['desktop',1280],['out',320],['out',390],['plain',390],['zoom',320]]){
   const height=width===320?660:860,mobile=width<700,js=key!=='plain';
@@ -126,12 +126,19 @@ if((r.origin==="https://e031f232.kitakyushu-kaden.pages.dev" && !production && /
     step='pick';await item(1);await pick('0',1);await pick('carry',3);await pick('weight',2);
     if(key!=='west')await pick('area',4);
     await pick('ac',2);
-    assert.equal(await u('ac').inputValue(),'取り外し不可（高所・壁面・屋根）');
-    assert.match(await u('ac').locator('option').nth(4).textContent(),/台ごとに異なる（高所は不可）/);
-    if(['mix','west'].includes(key))await snap(u('ac'),'restriction');
+    assert.equal(await u('ac').inputValue(),'高所・壁面・屋根は不可');
+    assert.match(await u('ac').locator('option').nth(4).textContent(),/台別（高所不可）/);
+
     assert.match(await u('total').innerText(),/3台/);assert.match(await u('check').innerText(),/高所/);
     assert.match(await u('text').innerText(),/ほかの品/);await fit();
     if(['west','mix','desktop','zoom'].includes(key))await snap(q('#r33-bundle-title'),'items'+key);
+    if(['mix','west','zoom'].includes(key)){
+     await u('ac').evaluate(e=>e.scrollIntoView({block:'center',behavior:'instant'}));await p.waitForTimeout(320);
+     const bounds=await u('ac').boundingBox();row.selectBounds=bounds;
+     assert(bounds.y>50&&bounds.y+ bounds.height<height-50&&bounds.x>=0&&bounds.x+bounds.width<=width+1,'select viewport');
+     await p.screenshot({path:dir+'/'+engine+'-'+width+'-'+key+'-selection-move663.png',fullPage:true});
+     row.yAfterCapture=(await u('ac').boundingBox()).y;
+    }
     if(key==='single'){
      await pick('ac',4);await pick('0',0);assert.equal(await u('ac').inputValue(),'未確認');await item(0);assert(await u('power').isHidden());assert.doesNotMatch(await u('text').innerText(),/室外機|高所|電気|エアコン/);
      assert.equal(await u('mail').getAttribute('href'),'/contact?type=refrigerator&source=house#mail-form');
@@ -808,12 +815,19 @@ async()=>{
     step='pick';await item(1);await pick('0',1);await pick('carry',3);await pick('weight',2);
     if(key!=='west')await pick('area',4);
     await pick('ac',2);
-    assert.equal(await u('ac').inputValue(),'取り外し不可（高所・壁面・屋根）');
-    assert.match(await u('ac').locator('option').nth(4).textContent(),/台ごとに異なる（高所は不可）/);
-    if(['mix','west'].includes(key))await snap(u('ac'),'restriction');
+    assert.equal(await u('ac').inputValue(),'高所・壁面・屋根は不可');
+    assert.match(await u('ac').locator('option').nth(4).textContent(),/台別（高所不可）/);
+
     assert.match(await u('total').innerText(),/3台/);assert.match(await u('check').innerText(),/高所/);
     assert.match(await u('text').innerText(),/ほかの品/);await fit();
     if(['west','mix','desktop','zoom'].includes(key))await snap(q('#r33-bundle-title'),'items'+key);
+    if(['mix','west','zoom'].includes(key)){
+     await u('ac').evaluate(e=>e.scrollIntoView({block:'center',behavior:'instant'}));await p.waitForTimeout(320);
+     const bounds=await u('ac').boundingBox();row.selectBounds=bounds;
+     assert(bounds.y>50&&bounds.y+ bounds.height<height-50&&bounds.x>=0&&bounds.x+bounds.width<=width+1,'select viewport');
+     await p.screenshot({path:dir+'/'+engine+'-'+width+'-'+key+'-selection-move663.png',fullPage:true});
+     row.yAfterCapture=(await u('ac').boundingBox()).y;
+    }
     if(key==='single'){
      await pick('ac',4);await pick('0',0);assert.equal(await u('ac').inputValue(),'未確認');await item(0);assert(await u('power').isHidden());assert.doesNotMatch(await u('text').innerText(),/室外機|高所|電気|エアコン/);
      assert.equal(await u('mail').getAttribute('href'),'/contact?type=refrigerator&source=house#mail-form');
