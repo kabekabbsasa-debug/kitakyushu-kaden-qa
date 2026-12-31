@@ -264,6 +264,7 @@ async()=>{
     await clickSave();assert(await q('[data-kdc-check] textarea').first().isVisible());assert(await extra.isVisible());row.mailToggle=true;
    }else if(key==='drum'){
     const x=q('[data-kdc-check] [data-result]');assert.match(await x.innerText(),/製造3年超.*対象外/);
+    assert.doesNotMatch(await x.innerText(),/年製の金額|搬出費/);row.noPrice=true;
     await center(x,300);await snap();
     await q('#kdc-year').selectOption('2025');assert.match(await x.innerText(),/固定ボルト/);assert.doesNotMatch(await x.innerText(),/製造3年超/);
    }else if(['variant','unknown'].includes(key)){
@@ -302,12 +303,18 @@ async()=>{
     }
     if(key==='ten')assert.match(text,/10台目/);
     if(key==='single')assert(!/エアコン|三菱|2台目/.test(text)&&/冷蔵庫/.test(text));
+    const contrast=async()=>q('.past666 a').evaluate(e=>{
+     const css=getComputedStyle(e);
+     function lum(rgb){const v=rgb.match(/[0-9]+/g).slice(0,3).map(x=>Number(x)/255).map(y=>y<=.04045?y/12.92:((y+.055)/1.055)**2.4);return .2126*v[0]+.7152*v[1]+.0722*v[2]}
+     const light=lum(css.color),dark=lum(css.backgroundColor);
+     return (Math.max(light,dark)+.05)/(Math.min(light,dark)+.05);
+    });
     const coords=await dlg.locator('.send666 :is(a,button,.foot666)').evaluateAll(els=>els.map(n=>{const b=n.getBoundingClientRect();return [b.top,b.bottom,b.left,b.right,n.scrollWidth-n.clientWidth]}));
     assert.equal(coords.length,4);
     assert(coords.every(a=>a[0]>=0&&a[1]<=844&&a[2]>=0&&a[3]<=width+1&&a[4]<=1),JSON.stringify(coords));
     row.dock=coords;await snap();
     if(key==='ten'){
-     await q('.past666 summary').tap();assert.match(await q('.past666').innerText(),/若松区[\s\S]*47,500円/);
+     await q('.past666 summary').tap();row.contrast=await contrast();assert(row.contrast>=4.5);assert.match(await q('.past666').innerText(),/若松区[\s\S]*47,500円/);
      assert.equal(await q('.past666 a').getAttribute('href'),'/wakamatsu-seven-appliances');
      assert.equal(await q('#full666').inputValue(),text);
      assert.doesNotMatch(text,/若松区|47,500円/);row.proofSeparate=true;
@@ -318,7 +325,7 @@ async()=>{
      if(key==='singleac'){
       step='one to two and back';
       await dlg.locator('.review666 button').tap();await add(0);await preview.tap();
-      await q('.past666 summary').tap();
+      await q('.past666 summary').tap();row.contrast=await contrast();assert(row.contrast>=4.5);
       assert.match(await q('.past666').innerText(),/八幡西区[\s\S]*12,500円/);
       assert.match(await q('#full666').inputValue(),/2台目/);assert.doesNotMatch(await q('#full666').inputValue(),/12,500円/);
       await dlg.locator('.review666 button').tap();const last=cards.last();if(!(await last.evaluate(e=>e.open)))await last.locator('summary').tap();
@@ -653,7 +660,7 @@ if(/^r(665|666)-/.test(r.request_id)){
  if(out.some(x=>!x.pass))throw Error('R665 focus check failed');
 }
 const extra665=out.splice(0);
-if(production||r.request_id!=="r666-preview-20261231-02"){
+if(production||r.request_id!=="r666-preview-20261231-03"){
 
 if(/^r(664|665|666)-/.test(r.request_id)){
  const tasks=[
