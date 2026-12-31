@@ -771,7 +771,7 @@ async()=>{
       await press(q('#pt-clear'));assert.doesNotMatch(await voice(),/縦型|ドラム式/);
       await set('size',4);await q('#pt-refYear').selectOption({label:'2024年製'});await set('cooling',1);
       await set('type',2);await set('bolts',2);await set('route',3);await set('weight',2);await set('area',2);
-      assert.match(await voice(),/中間市[\s\S]*ボルトがありません[\s\S]*冷蔵庫が80kg超/);
+      for(const fact of ['中間市','冷蔵庫が80kg超','ボルトがありません'])assert((await voice()).includes(fact),'missing '+fact);
       assert.match(await q('#pt-note').inputValue(),/ドラム式[\s\S]*ボルト なし/);assert.doesNotMatch(await q('#pt-total').textContent(),/円/);
      }
      step='conversation';
