@@ -1,67 +1,114 @@
-// WebKit. Only public static resources from the selected preview, no form submission or phone/LINE use.
+// Observe scroll and navigation without screenshots at the verified preview.
 const {webkit}=require('playwright'),fs=require('node:fs'),assert=require('node:assert/strict');
-const origin='https://f60d7646.kitakyushu-kaden.pages.dev';
-const rows=[];
+const origin='https://13510253.kitakyushu-kaden.pages.dev',engine='webkit',r={origin},rows=[];
 (async()=>{
  const b=await webkit.launch();
  try{
-  for(const width of [320,390,430])for(const reducedMotion of ['reduce','no-preference']){
-   const height=width===320?640:width===390?844:932;
-   const c=await b.newContext({viewport:{width,height},locale:'ja-JP',isMobile:true,hasTouch:true,reducedMotion,serviceWorkers:'block'});
-   await c.route('**/*',t=>{
-    const q=t.request(),u=new URL(q.url());
-    return u.origin===origin&&['GET','HEAD'].includes(q.method())&&!/^\/(cdn-cgi|api)\//.test(u.pathname)?t.continue():t.abort()
-   });
-   const p=await c.newPage();p.setDefaultTimeout(6500);p.setDefaultNavigationTimeout(25000);
-   let row;
-   p.on('pageerror',e=>row.errors.push(e.message.slice(0,140)));
-   p.on('response',r=>{if(r.status()>=400&&new URL(r.url()).origin===origin)row.errors.push(String(r.status()))});
-   for(const path of ['/yahatanishi-kaden','/broken-aircon','/yahatanishi-aircon','/refrigerator','/model/refrigerator/toshiba/gr-a460fz']){
-    row={width,height,path,reducedMotion,errors:[],trace:{}};
-    const hop=async path=>{const r=await p.goto(origin+path);assert.equal(r.status(),200);assert.match(r.headers()['x-robots-tag']||'',/noindex/i)};
-    const measure=async phase=>{row.trace[phase]=await p.evaluate(()=>{
-     const f=document.querySelector('.mobile-fixed'),r=document.querySelector('main>section:first-child :is(.ac-ways,.kk-call)');
-     const v=r.getBoundingClientRect(),visible=Math.max(0,Math.min(v.bottom,innerHeight-90)-Math.max(v.top,66))/v.height;
-     const shown=s=>f.querySelector(s).getBoundingClientRect().width>0;
-     return {y:Math.round(scrollY),ratio:+visible.toFixed(3),mail:shown('.fixed-mail'),tel:shown('.fixed-call'),line:shown('.fixed-line'),elapsed:Math.round(performance.now())}
-    })};
-    const stable=phase=>{
-     const a=row.trace[phase];assert(a.mail,phase);assert.equal(a.tel,a.line,phase);
-     if(a.ratio>=.96)assert(!a.tel,phase);
-     if(a.ratio<=.92)assert(a.tel,phase);
+ for(const width of [320,390,430])for(const reducedMotion of ['reduce','no-preference']){
+  const via='photo';
+  const previous=via==='switch'||via==='manual',manual=via==='manual';
+  const height=width===320?640:844,path=previous?'/model/aircon/toshiba/ras-h221m':'/model/aircon/hitachi/ras-gt5626d';
+  const brand=previous?'東芝':'日立',slug=previous?'RAS-H221M':'RAS-GT5626D',other=previous?'RAS-G281M':'RAS-X22NBK';
+  const year=previous?'2021':'2026',destArea=manual?'北九州市若松区':via==='photo'?'北九州市戸畑区':'';
+  const high=via==='high',region='tobata',district='北九州市戸畑区';
+  const row={engine,path,width,height,js:true,route660:true,via,reducedMotion,noScreenshot:true,errors:[],failedLocal:[]};
+  const c=await b.newContext({viewport:{width,height},locale:'ja-JP',isMobile:true,hasTouch:true,deviceScaleFactor:1,reducedMotion,serviceWorkers:'block'});
+  await c.route('**/*',t=>{const req=t.request(),u=new URL(req.url());return u.origin===r.origin&&!/^\/(?:api|cdn-cgi)\//.test(u.pathname)&&['GET','HEAD'].includes(req.method())?t.continue():t.abort()});
+  const p=await c.newPage();p.setDefaultTimeout(8000);p.setDefaultNavigationTimeout(35000);
+  p.on('pageerror',e=>row.errors.push(e.message.slice(0,150)));
+  p.on('response',x=>{const u=new URL(x.url());if(u.origin===r.origin&&x.status()>=400)row.failedLocal.push([x.status(),u.pathname])});
+  const q=s=>p.locator(s),v=s=>q(s).inputValue();
+  const fit=async()=>assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'overflow');
+  const tap=async a=>{await a.evaluate(e=>e.scrollIntoView({block:'center',behavior:'instant'}));await p.waitForTimeout(180);await a.tap()};
+  const linked=async (link,target,hash,model)=>{
+   const u=new URL(await link.getAttribute('href'),p.url());
+   assert.equal(u.origin,r.origin);assert.equal(u.pathname,target);assert.equal(u.hash,hash);
+   assert.deepEqual([...u.searchParams.keys()].sort(),target==='/aircon'?['brand','model']:['brand','model','type']);
+   assert.equal(u.searchParams.get('brand'),brand);assert.equal(u.searchParams.get('model'),model);
+   if(target==='/estimate-prep')assert.equal(u.searchParams.get('type'),'aircon');
+   await tap(link);await p.waitForURL(u.href);await p.waitForLoadState('load');await fit();
+  };
+  console.log('SCENE '+JSON.stringify(row));let step='model';
+  try{
+   assert.equal((await p.goto(r.origin+path)).status(),200);
+   await tap(q('a[href="#visit660"]'));await p.waitForURL('**#visit660');
+   const reg=q('#visit660 #kdc-region');assert.equal(await reg.inputValue(),'unknown');
+   await reg.selectOption(region);
+   await q('[data-kdc-check] select[name=year]').selectOption(year);
+   await q('[data-kdc-check] select[name=state]').selectOption('bad');
+   await q('[data-kdc-check] select[name=access]').selectOption(high?'high':'special');
+   assert.equal(await reg.inputValue(),region);
+   step='model to general';
+   await linked(q('a[href^="/aircon?"][href$="#kdc-aircon-price-lookup"]'),'/aircon','#kdc-aircon-price-lookup',slug);
+   await q('#unit-note strong').waitFor({state:'visible'});
+   assert.equal(await v('#unit-key'),slug);assert.equal(await v('#kdc-lookup-brand'),brand);
+   assert.equal(await v('#kdc-lookup-year'),year+'年製');assert.match(await v('#kdc-lookup-cap'),previous?/^2\.2kW/:/^5\.6kW/);
+   assert.match(await v('#kdc-lookup-state'),/故障/);
+   assert.match(await v('#kdc-lookup-setup'),high?/高所/:/特殊/);
+   assert.equal(await v('#ac-mail-region'),high?'':region);
+   assert.equal(await q('#kdc-lookup-model').textContent(),brand+' '+slug+(high?'':' ／ '+district));
+   const memo=()=>v('#ag-memo textarea');
+   if(high){
+    assert.match(await q('#kdc-lookup-result').innerText(),/高所.*対象外/);
+    assert.doesNotMatch(await memo(),/戸畑区/);
+   }else assert((await memo()).includes('地域：'+district));
+   row.general=true;
+   if(via==='photo'){
+    step='general capture';
+    await p.evaluate(()=>document.fonts.ready.then(()=>true));
+    await q('#kdc-lookup-model').evaluate(e=>window.scrollBy({top:e.getBoundingClientRect().top-116,behavior:'instant'}));
+    await p.waitForTimeout(350);await fit();
+    const y=async()=>Math.round((await q('#kdc-lookup-model').boundingBox()).y);
+    const measureReading=async()=>{
+     const a=[await y()];
+     for(const ms of [550,950]){await p.waitForTimeout(ms);a.push(await y())}
+     assert(a.every(n=>n>65&&n<height-150)&&Math.max(...a)-Math.min(...a)<4,'model moved before capture '+a);
+     return a;
     };
-    try{
-     await hop(path);
-     if(path.startsWith('/model/')){
-      const state=p.locator('#kdc-state'),access=p.locator('#kdc-access');
-      await state.selectOption('good');await access.selectOption('normal');
-      const value=async()=>p.evaluate(()=>['kdc-state','kdc-access'].map(id=>{
-       const el=document.getElementById(id),face=el.parentNode.querySelector('.choice664');
-       return [el.value,face.textContent,el.selectedOptions[0].textContent.trim()]
-      }));
-      row.trace.start=await value();
-      assert(row.trace.start[0][1].endsWith('臭いなし'));
-      await hop('/about');await p.goBack();await p.waitForTimeout(400);
-      assert.equal(p.url(),origin+path);
-      row.trace.back=await value();
-      for(const [val,label,original] of row.trace.back)assert.equal(label,val==='unknown'?'':original);
-     }else{
-      await measure('load');
-      await p.evaluate(()=>new Promise(y=>requestAnimationFrame(()=>requestAnimationFrame(()=>y()))));
-      await measure('frames');
-      await p.waitForTimeout(400);await measure('settled');stable('settled');
-      await p.evaluate(()=>scrollTo({top:1400,behavior:'instant'}));await p.waitForTimeout(375);
-      await measure('away');stable('away');assert.equal(row.trace.away.ratio,0);
-      await p.evaluate(()=>scrollTo({top:0,behavior:'instant'}));await p.waitForTimeout(375);
-      await measure('back');stable('back');assert.equal(row.trace.back.y,0);
-     }
-    }catch(e){row.errors.push(e.message.slice(0,190))}
-    row.pass=!row.errors.length;rows.push(row);console.log('POSITION '+JSON.stringify(row));
+    row.reading=await measureReading();
+    await p.waitForTimeout(900);
+    row.still=await measureReading();
+    assert(Math.abs(row.still[2]-row.reading[0])<4);
+   }else{
+    step='replace model on general';
+    if(manual){
+     await q('#ac-mail-region').selectOption('wakamatsu');
+     await q('#kdc-lookup-setup').selectOption('取り外し済み');
+     assert.match(await memo(),/若松区[\s\S]*取り外し済み/);
+    }
+    await q('#unit-key').fill(other);
+    await tap(q('#unit-options button').filter({hasText:other}).first());
+    assert.equal(await v('#unit-key'),other);assert.equal(await v('#kdc-lookup-brand'),brand);
+    assert.match(await v('#kdc-lookup-cap'),previous?/^2\.8kW/:/^2\.2kW/);
+    assert.equal(await v('#ac-mail-region'),manual?'wakamatsu':'');
+    assert.equal(await v('#kdc-lookup-setup'),manual?'取り外し済み':'');
+    for(const id of ['kdc-lookup-year','kdc-lookup-state'])assert.equal(await v('#'+id),'',id);
+    assert.equal(await q('#kdc-lookup-model').textContent(),brand+' '+other+(manual?' ／ '+destArea:''));
+    assert.doesNotMatch(await memo(),/GT5626D|H221M|戸畑区|高所|特殊|202[16]年製|故障/);
+    row.replaced=true;
    }
-   await c.close();
-  }
+   step='general to photos';
+   const expected=via==='photo'?slug:other;
+   await linked(q('#kdc-lookup-estimate'),'/estimate-prep','#photo-guide',expected);
+   assert.equal(await v('#prep61-type'),'aircon');assert.equal(await v('#prep61-brand'),brand);
+   assert.equal(await v('#prep61-model'),expected);assert.equal(await v('#prep61-area'),destArea);
+   const extra=await v('#ac-extra');
+   if(via==='photo'){
+    assert.equal(await v('#prep61-year'),'2026年製');assert.match(extra,/5\.6kW.*故障.*特殊/);
+    await q('#prep61-model').fill(other);assert.equal(await v('#prep61-area'),'');
+    assert.equal(await v('#prep61-year'),'');assert.equal(await v('#ac-extra'),'');
+   }else{
+    assert.equal(await v('#prep61-year'),'');assert.match(extra,previous?/2\.8kW/:/2\.2kW/);
+    assert.equal(extra.includes('取り外し済み'),manual);
+    assert.doesNotMatch(extra,/GT5626D|H221M|戸畑区|高所|特殊|5\.6kW|故障/);
+   }
+   row.matched=true;
+  }catch(e){row.errors.push(step+' '+e.message.slice(0,240))}
+  row.pass=!row.errors.length&&!row.failedLocal.length;rows.push(row);console.log('POSITION '+JSON.stringify(row));await c.close();
+ }
  }finally{await b.close()}
- const pass=rows.length===30&&rows.every(x=>x.pass);
- fs.mkdirSync('evidence',{recursive:true});fs.writeFileSync('evidence/summary.json',JSON.stringify({origin,pass,rows,frames:{}}));
+ const pass=rows.length===6&&rows.every(x=>x.pass);
+ fs.mkdirSync('evidence',{recursive:true});
+ fs.writeFileSync('evidence/summary.json',JSON.stringify({origin,pass,rows,frames:{}}));
  if(!pass)process.exitCode=1;
-})().catch(e=>{console.error(e.message.slice(0,120));process.exitCode=1});
+})().catch(e=>{console.error(e.message.slice(0,180));process.exitCode=1});
