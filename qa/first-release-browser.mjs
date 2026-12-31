@@ -723,7 +723,7 @@ async()=>{
    await p.waitForURL(r.origin+url);await p.waitForLoadState('load');await fit();
    if(s==='.fixed-line'){
     const ref=await p.evaluate(()=>document.referrer);
-    assert.equal(new URL(ref).origin,r.origin);assert.equal(new URL(ref).pathname,path);
+    assert(ref,"No same-site referrer for "+key);assert.equal(new URL(ref).origin,r.origin);assert.equal(new URL(ref).pathname,path);
     row.validReferrer=true;
    }
   };
@@ -1129,13 +1129,13 @@ async()=>{
 
 }
  ]);
- added662=out.length-start;
+ added662=out.length-start;assert.equal(start,67);assert.equal(added662,65);for(const [key,n] of [['home662',17],['decision662',16],['trust662',12],['model662',20]])assert.equal(out.slice(start).filter(row=>row[key]).length,n,key);
  console.log('FOCUSED_662 '+added662);
  if(out.slice(start).some(row=>!row.pass))throw Error('R662 focused validation failed');
 }
 let added661=0;
 if(active661){
- const start=out.length;assert.equal(start,67);
+ const start=out.length;assert.equal(start-added662,67);
  await together661([
 async()=>{
 {
