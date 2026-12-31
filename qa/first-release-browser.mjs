@@ -660,7 +660,7 @@ if(/^r(665|666)-/.test(r.request_id)){
  if(out.some(x=>!x.pass))throw Error('R665 focus check failed');
 }
 const extra665=out.splice(0);
-if(production||r.request_id!=="r666-preview-20261231-03"){
+if(production||r.request_id!=="r666-preview-20261231-04"){
 
 if(/^r(664|665|666)-/.test(r.request_id)){
  const tasks=[
