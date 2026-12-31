@@ -122,7 +122,7 @@ const tasks667=[async()=>{
    await p.waitForTimeout(320);
    assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'page overflow');
    row.top=await focus.evaluate(el=>Math.round(el.getBoundingClientRect().top));
-   assert(row.top>=54&&row.top<innerHeight-110,'search focal area');
+   assert(row.top>=54&&row.top<(await p.evaluate(()=>window.innerHeight))-110,'search focal area');
    row.image=engine+'-'+width+'-'+key+'-case667.png';
    await p.screenshot({path:dir+'/'+row.image,caret:'initial',timeout:8500});
    row.after=await focus.evaluate(el=>Math.round(el.getBoundingClientRect().top));row.checked=true;
@@ -250,8 +250,10 @@ async()=>{
     assert.equal(await q('main a[href^="/estimate-prep"]:visible').count(),0);
    }
    for(const [field,val]of Object.entries({year,state,parts:'yes',access}))await q('#kdc-'+field).selectOption(val);
-   const dest=area&&key!=='local'?q('.ask662 a[href^="/estimate-prep"]').first():q('.early-cta a[href^="/estimate-prep"]').first();
+   const dest=area&&key!=='local'?q('.ask662 a[href*="/estimate-prep?"]').first():q('.early-cta a[href^="/estimate-prep"]').first();
    step='navigate';
+   const target=new URL(await dest.getAttribute('href'),r.origin);
+   assert.equal(target.origin,r.origin);assert.equal(target.pathname,'/estimate-prep');assert.equal(target.searchParams.get('model'),slug);
    await dest.tap();
    await p.waitForURL(/\/estimate-prep\?/,{timeout:12000});await p.waitForLoadState('load');
    const u=new URL(p.url());assert(!u.searchParams.has('year')&&!u.searchParams.has('access')&&!u.searchParams.has('region'));
