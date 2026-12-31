@@ -4,8 +4,8 @@ fs.mkdirSync(dir,{recursive:true});const out=[];
 async function task(engine){
 const b=await ({chromium,webkit})[engine].launch();
 try{
-
-{
+await Promise.all([
+(async()=>{
 {
 for(const [width,height,js]of [[320,640,true],[390,844,true],[1280,900,true],[390,844,false]]){
  const mobile=width<700,c=await b.newContext({viewport:{width,height},isMobile:mobile,hasTouch:mobile,deviceScaleFactor:1,locale:'ja-JP',reducedMotion:'reduce',javaScriptEnabled:js,serviceWorkers:'block'});
@@ -18,7 +18,7 @@ for(const [width,height,js]of [[320,640,true],[390,844,true],[1280,900,true],[39
  const fit=async()=>{let n=await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth);assert(n<=1,'overflow '+n)};
  const go=async (el,pos='center')=>{await el.evaluate((a,block)=>a.scrollIntoView({behavior:'instant',block}),pos);await p.waitForTimeout(130)};
  const press=async el=>{await go(el);if(mobile)await el.tap();else await el.click();await fit()};
- const snap=async tag=>{if(!js||!mobile)return;await p.evaluate(async()=>{for(const img of document.querySelectorAll('main img')){const x=img.getBoundingClientRect();if(x.width>0&&x.y<innerHeight&&x.bottom>0)await img.decode()}});await p.waitForTimeout(180);await p.screenshot({path:dir+'/'+engine+'-'+width+'-'+tag+'660.png'})};
+ const snap=async tag=>{if(!js||!mobile)return;await p.evaluate(async()=>{for(const img of document.querySelectorAll('main img')){const x=img.getBoundingClientRect();if(x.width>0&&x.y<innerHeight&&x.bottom>0)await Promise.race([img.decode(),new Promise((_,reject)=>setTimeout(()=>reject(Error('visible image timeout '+img.getAttribute('src'))),5500))])}});await p.waitForTimeout(180);await p.screenshot({path:dir+'/'+engine+'-'+width+'-'+tag+'660.png'})};
  let step='load';
  try{
   const resp=await p.goto(r.origin+path);assert.equal(resp.status(),200);if(!production)assert.match(resp.headers()['x-robots-tag']||'',/noindex/i);
@@ -46,7 +46,7 @@ for(const [width,height,js]of [[320,640,true],[390,844,true],[1280,900,true],[39
      else if(i===1||i===2){
       const a=pane.locator('a.trace660');assert((await a.getAttribute('href')).includes(i===1?'daikin-f22dtes':'hitachi-ras-jt50'));
       assert.match(await a.innerText(),i===1?/500円[\s\S]*取り外し込み/:/4,500円[\s\S]*動作未確認/);
-      await go(a);await a.locator('img').evaluate(e=>e.decode().then(()=>true));
+      await go(a);await a.locator('img').evaluate(e=>Promise.race([e.decode().then(()=>true),new Promise((_,reject)=>setTimeout(()=>reject(Error('image timeout '+e.getAttribute('src'))),5500))]));
      }else if(i===3){
       assert.match(await pane.innerText(),/高所[\s\S]*対象外/);assert((await pane.locator('a').first().getAttribute('href')).endsWith('#removal-note'));
      }
@@ -69,9 +69,8 @@ for(const [width,height,js]of [[320,640,true],[390,844,true],[1280,900,true],[39
 }
 }
 
-}
-
-{
+})(),
+(async()=>{
 // R660 – compare past work and use a local request, never past customer data.
 for(const [width,height,js] of [[390,844,true],[320,640,true],[1280,900,true],[390,844,false]]){
  const mobile=width<700;
@@ -89,7 +88,7 @@ for(const [width,height,js] of [[390,844,true],[320,640,true],[1280,900,true],[3
   try{
    const go=async()=>{const a=await p.goto(r.origin+'/'+page+(back?'':'#onga-aircon'));if(a)assert.equal(a.status(),200);await pause()};
    await go();const box=q('#'+id),main=back?'.reg-case':'.reg-count a';
-   if(back){step='jump';await tap(q('.reg-jump'));await p.waitForURL(r.origin+'/'+page+'#'+id);await pause()}
+   if(back){step='jump';await tap(q('.reg-jump'));await p.waitForURL(r.origin+'/'+page+'#'+id,{timeout:4500});await pause()}
    const cards=box.locator(main);
    assert.equal(await cards.count(),2);row.prices=[];
    for(let i=0;i<2;i++){const el=cards.nth(i);assert((await el.innerText()).includes(price[i]));row.prices.push(price[i]);assert((await el.boundingBox()).height>=44)}
@@ -101,13 +100,13 @@ for(const [width,height,js] of [[390,844,true],[320,640,true],[1280,900,true],[3
     }
     const dest=box.locator('.reg-after a').first();
     assert.equal(await dest.getAttribute('href'),'#'+back);
-    await tap(dest);await p.waitForURL(r.origin+'/'+page+'#'+back);await pause();
+    await tap(dest);await p.waitForURL(r.origin+'/'+page+'#'+back,{timeout:4500});await pause();
     assert(await q('#'+back).isVisible());
     if(js){
      if(page==='nakama-aircon'){assert.equal(await q('[data-choice=aircon-location]').inputValue(),'0');assert.equal(await q('#aq-brand').evaluate(e=>e.selectedIndex),0)}
      else{assert.equal(await q('#r59-brand').inputValue(),'');assert.equal(await q('#r59-town').inputValue(),'')}
     }
-    await tap(q('.reg-jump'));await p.waitForURL(r.origin+'/'+page+'#'+id);await pause();
+    await tap(q('.reg-jump'));await p.waitForURL(r.origin+'/'+page+'#'+id,{timeout:4500});await pause();
     const k=await box.locator('.reg-kicker').boundingBox();
     row.kickerY=Math.round(k.y);
     assert(k.y>=48&&k.y<height-110,'heading '+row.kickerY);
@@ -140,9 +139,8 @@ for(const [width,height,js] of [[390,844,true],[320,640,true],[1280,900,true],[3
  await c.close();
 }
 
-}
-
-{
+})(),
+(async()=>{
 for(const [width,height] of [[320,640],[390,844],[1280,900]]){
  const mobile=width<700,path='/aircon-multiple';
  const c=await b.newContext({viewport:{width,height},isMobile:mobile,hasTouch:mobile,locale:'ja-JP',reducedMotion:'reduce',serviceWorkers:'block'});
@@ -197,9 +195,8 @@ for(const [width,height] of [[320,640],[390,844],[1280,900]]){
  row.pass=!row.errors.length&&!row.failedLocal.length;out.push(row);console.log('BROWSER_CASE '+JSON.stringify(row));await c.close();
 }
 
-}
-
-{
+})(),
+(async()=>{
 {
  const cases=[
   [390,true,'aircon/toshiba/ras-h221m','kokuraminami','北九州市小倉南区','mail'],
@@ -233,12 +230,12 @@ for(const [width,height] of [[320,640],[390,844],[1280,900]]){
    if(model.endsWith('ras-h221m')){assert.equal(await trade.getAttribute('data-relation'),'exact');assert.match(await trade.innerText(),/4,000円[\s\S]*取り外し費/)}
    if(js){
     step='visit';
-    await tap(q('.path660 a[href="#visit660"]'));await p.waitForURL('**#visit660');
+    await tap(q('.path660 a[href="#visit660"]'));await p.waitForURL('**#visit660',{timeout:4500});
     await reg.selectOption('nakama');await reg.selectOption(region);
     if(via==='high')await q('select[name=access]').selectOption('high');
     await fit();step=via;
     await tap(q('.own660 a[href^="'+(via==='mail'?'/contact':'/estimate-prep')+'"]'));
-    await p.waitForURL(via==='mail'?r.origin+'/contact#mail-form':/\/estimate-prep\?/);await p.waitForLoadState('load');
+    await p.waitForURL(via==='mail'?r.origin+'/contact#mail-form':/\/estimate-prep\?/,{timeout:10000});await p.waitForLoadState('load');
     assert(!decodeURIComponent(p.url()).includes('北九州市'));await fit();
     if(via==='mail'){
      assert((await v('#kdc-model')).endsWith(' '+slug));assert.equal(await v('#kdc-area'),area);
@@ -258,7 +255,7 @@ for(const [width,height] of [[320,640],[390,844],[1280,900]]){
     await frame.evaluate(e=>e.scrollIntoView({behavior:'instant',block:'start'}));
     await p.evaluate(()=>document.fonts.ready.then(()=>true));
     const img=frame.locator('img');
-    if(await img.count())await img.first().evaluate(e=>e.decode().then(()=>true));
+    if(await img.count())await img.first().evaluate(e=>Promise.race([e.decode().then(()=>true),new Promise((_,reject)=>setTimeout(()=>reject(Error('image timeout '+e.getAttribute('src'))),5500))]));
     await p.waitForTimeout(320);await fit();
     await p.screenshot({path:dir+'/'+engine+'-'+width+'-'+slug.toLowerCase()+'-'+via+'660.png'});
    }
@@ -267,8 +264,8 @@ for(const [width,height] of [[320,640],[390,844],[1280,900]]){
  }
 }
 
-}
-}finally{await b.close()}
+})(),
+ ]); }finally{await b.close()}
 }
 (async()=>{
  await Promise.all([task('chromium'),task('webkit')]);
