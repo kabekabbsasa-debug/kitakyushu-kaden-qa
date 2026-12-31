@@ -529,9 +529,29 @@ for(const [start,key,width,js,words] of samplecases){
     await q('#kdc-lookup-model').evaluate(e=>window.scrollBy({top:e.getBoundingClientRect().top-116,behavior:'instant'}));
     await p.waitForTimeout(350);await fit();
     const y=async()=>Math.round((await q('#kdc-lookup-model').boundingBox()).y);
-    row.frame=[await y()];
-    await p.screenshot({path:dir+'/'+engine+'-'+width+'-tobata-general660.png'});
-    row.frame.push(await y());
+    const measureReading=async()=>{
+     const a=[await y()];
+     for(const ms of [550,950]){await p.waitForTimeout(ms);a.push(await y())}
+     assert(a.every(n=>n>65&&n<height-150)&&Math.max(...a)-Math.min(...a)<4,'model moved before capture '+a);
+     return a;
+    };
+    row.reading=await measureReading();
+    const capture=async()=>{
+     const file=dir+'/'+engine+'-'+width+'-tobata-general660.png';
+     const values=[await y()];
+     await p.screenshot({path:file,caret:'initial'});
+     values.push(await y());return values;
+    };
+    row.frame=await capture();
+    if(!row.frame.every(n=>n>65&&n<height-150)||Math.abs(row.frame[0]-row.frame[1])>=4){
+     row.originalShot=row.frame;
+     fs.renameSync(dir+'/'+engine+'-'+width+'-tobata-general660.png',dir+'/'+engine+'-'+width+'-tobata-general660-moved.png');
+     await q('#kdc-lookup-model').evaluate(e=>window.scrollBy({top:e.getBoundingClientRect().top-116,behavior:'instant'}));
+     await p.waitForTimeout(350);
+     row.secondReading=await measureReading();
+     row.frame=await capture();
+    }
+    assert(Math.abs(row.frame[0]-row.frame[1])<4,'capture shift '+row.frame);
     assert(row.frame.every(n=>n>65&&n<height-150),'model frame '+row.frame);
    }else{
     step='replace model on general';
