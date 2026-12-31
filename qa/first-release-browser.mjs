@@ -884,11 +884,89 @@ async()=>{
  row.pass=!row.errors.length&&!row.failedLocal.length;out.push(row);console.log('BROWSER_CASE '+JSON.stringify(row));await c.close();
  }
 }
+},
+async()=>{
+{
+ // Freeze the browser date only. Leave formatters, navigation, input events and application logic intact.
+ for(const [when,width,access] of [['2026-12-31T23:59:59+09:00',390,''],['2027-01-01T00:00:00+09:00',320,''],['2027-01-01T00:00:00+09:00',390,'high']]){
+  const height=width===320?640:844,path='/model/aircon/hitachi/ras-gt5626d',yr=when.slice(0,4);
+  const row={engine,path,width,height,js:true,calendar661:true,when,access,errors:[],failedLocal:[]};
+  const c=await b.newContext({viewport:{width,height},locale:'ja-JP',isMobile:true,hasTouch:true,deviceScaleFactor:1,reducedMotion:'reduce',serviceWorkers:'block'});
+  await c.route('**/*',t=>{const x=t.request(),u=new URL(x.url());return u.origin===r.origin&&!/^\/(?:api|cdn-cgi)\//.test(u.pathname)&&['GET','HEAD'].includes(x.method())?t.continue():t.abort()});
+  const p=await c.newPage();p.setDefaultTimeout(8000);p.setDefaultNavigationTimeout(35000);
+  p.on('pageerror',e=>row.errors.push(e.message.slice(0,140)));
+  p.on('response',x=>{const u=new URL(x.url());if(u.origin===r.origin&&x.status()>=400)row.failedLocal.push([x.status(),u.pathname])});
+  const q=s=>p.locator(s),v=s=>q(s).inputValue();
+  try{
+   await p.clock.setFixedTime(new Date(when));
+   assert.equal((await p.goto(r.origin+path)).status(),200);
+   const year=q('[data-kdc-check] select[name=year]');
+   assert.equal(await year.locator('option[value="2028"]').count(),0);
+   assert.equal(await year.locator('option[value="2027"]').count(),yr==='2027'?1:0);
+   await q('#visit660 #kdc-region').selectOption('tobata');await year.selectOption(yr);
+   if(access)await q('[data-kdc-check] select[name=access]').selectOption(access);
+   const next=q('.price a[href$="#kdc-aircon-price-lookup"]');
+   await next.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));await p.waitForTimeout(200);await next.tap();
+   await p.waitForURL(/\/aircon\?.*#kdc-aircon-price-lookup/);await p.waitForLoadState('load');
+   await q('#unit-note strong').waitFor({state:'visible'});
+   assert.equal(await v('#unit-key'),'RAS-GT5626D');
+   row.kept=await v('#kdc-lookup-year');assert.equal(row.kept,yr+'年製');
+   assert.equal(await v('#ac-mail-region'),access?'':'tobata');
+   row.result=await q('#kdc-lookup-result').innerText();
+   assert((await v('#ag-memo textarea')).includes(yr+'年製'));
+   if(yr==='2027'){
+    assert.match(await q('#kdc-lookup-year option:checked').textContent(),/個別査定/);
+    assert.doesNotMatch(row.result,/[0-9]円/);
+    assert.match(row.result,access?/高所.*対象外/:/計算できません/);
+    if(access)assert(await q('#kdc-lookup-estimate').isHidden());
+   }
+   assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  }catch(e){row.errors.push(e.message.slice(0,210))}
+  row.pass=!row.errors.length&&!row.failedLocal.length;out.push(row);console.log('BROWSER_CASE '+JSON.stringify(row));await c.close();
+ }
+}
+{
+ // Independent check after the 320px screenshot moved in early WebKit tests.
+ const path='/about#payout-check',width=320,height=640;
+ const row={engine,path,width,height,js:true,read661:true,positions:{},errors:[],failedLocal:[]};
+ const c=await b.newContext({viewport:{width,height},isMobile:true,hasTouch:true,deviceScaleFactor:1,locale:'ja-JP',reducedMotion:'reduce',serviceWorkers:'block'});
+ await c.route('**/*',t=>{let x=t.request(),u=new URL(x.url());return u.origin===r.origin&&x.method()==='GET'&&!/^\/(api|cdn-cgi)\//.test(u.pathname)?t.continue():t.abort()});
+ const p=await c.newPage(),q=s=>p.locator(s);p.setDefaultTimeout(7000);p.setDefaultNavigationTimeout(34000);
+ p.on('pageerror',e=>row.errors.push(e.message.slice(0,180)));
+ p.on('response',x=>{const u=new URL(x.url());if(u.origin===r.origin&&x.status()>=400)row.failedLocal.push([u.pathname,x.status()])});
+ const open=async name=>{const resp=await p.goto(r.origin+name);assert.equal(resp.status(),200);await p.evaluate(()=>document.fonts.ready.then(()=>true))};
+   const center=async s=>{await q(s).evaluate(e=>e.scrollIntoView({block:'center',behavior:'instant'}));await p.waitForTimeout(240)};
+   const tap=async s=>{await center(s);await q(s).tap()};
+   const measure=async (s,key)=>{
+    await center(s);const arr=row.positions[key]=[];
+    for(const ms of [0,420,1050]){
+     await p.waitForTimeout(ms);let rect=await q(s).boundingBox();
+     arr.push([Math.round(rect.y),Math.round(rect.y+rect.height)]);
+     assert(rect.y+rect.height/2>80&&rect.y+rect.height/2<height-86,key+' center');
+    }
+    assert(Math.abs(arr[0][0]-arr[2][0])<5,key+' changed during reading');
+   };
+   try{
+    await open('/about#payout-check');await measure('.visit660','visit');
+    await q('#gross659').fill('22000');await tap('#offer659 [value="separate"]');await q('#fees659').fill('3500');
+    await tap('#compare661 summary');await q('#gross661').fill('19500');await q('#mode661').selectOption('b-net');
+    await tap('#items661');await tap('#scope661');assert.match(await q('#diff661').innerText(),/1,000円多く/);
+    await measure('#balance661','difference');
+    await open('/model/aircon/toshiba/ras-h221m');await q('select[name="access"]').selectOption('high');
+    await tap('.price a[href$="#kdc-aircon-price-lookup"]');
+    await p.waitForURL(/\/aircon\?.*#kdc-aircon-price-lookup/);await p.waitForLoadState('load');
+    await q('#unit-note strong').waitFor({state:'visible'});assert.match(await q('#kdc-lookup-result').innerText(),/高所.*対象外/);
+    await measure('#kdc-lookup-result','high');
+   }catch(e){row.errors.push(e.message.slice(0,190))}
+   if(Object.keys(row.positions).length!==3)row.errors.push('incomplete measurements');
+   row.pass=!row.errors.length&&!row.failedLocal.length;out.push(row);console.log('BROWSER_CASE '+JSON.stringify(row));await c.close();
+}
+
 }
  ]);
- added661=out.length-start;assert.equal(added661,32);
+ added661=out.length-start;assert.equal(added661,36);
  const focused=out.slice(start);
- for(const [key,n] of [['high661',8],['carry661',10],['visit661',14]])assert.equal(focused.filter(row=>row[key]===true).length,n,key);
+ for(const [key,n] of [['high661',8],['carry661',10],['visit661',14],['calendar661',3],['read661',1]])assert.equal(focused.filter(row=>row[key]===true).length,n,key);
  console.log('FOCUSED_661 '+added661);
  if(out.slice(start).some(row=>!row.pass))throw Error('R661 focused validation failed');
 }
