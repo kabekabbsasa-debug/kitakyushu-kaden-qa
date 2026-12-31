@@ -163,9 +163,9 @@ if(/^r665-/.test(r.request_id)){
   const open=async()=>{await q('#add665').tap();await dialog.waitFor()};
   const check=async()=>{
    const dims=await dialog.evaluate(d=>[d.scrollWidth-d.clientWidth,d.querySelector('.sheet665').scrollWidth-d.querySelector('.sheet665').clientWidth,document.documentElement.scrollWidth-innerWidth]);
-   assert(Math.max(...dims)<=1,'overflow '+dims);
+   assert(Math.max(...dims)<=1,'overflow '+dims+' '+await dialog.evaluate(d=>[...d.querySelectorAll('*')].filter(x=>x.getBoundingClientRect().right>d.getBoundingClientRect().right+1||x.scrollWidth>x.clientWidth+2&&x.clientWidth).slice(0,5).map(x=>[x.tagName,x.className,x.clientWidth,x.scrollWidth])));
   };
-  const snap=async n=>{await check();await p.screenshot({path:dir+'/'+engine+'-'+width+'-'+key+'-'+n+'-house665.png',timeout:8000});};
+  const snap=async n=>{step='capture '+n;await p.waitForTimeout(330);await check();await p.screenshot({path:dir+'/'+engine+'-'+width+'-'+key+'-'+n+'-house665.png',timeout:8000});};
   const see=async()=>{await button('相談文を確認').tap();await texts.waitFor();await check();const s=await texts.inputValue();assert.doesNotMatch(s,/円|undefined|null|NaN/);return s;};
   let step='load';
   try{
@@ -184,11 +184,20 @@ if(/^r665-/.test(r.request_id)){
    await sel('region',key==='other'?'nogata':['memory','expire','manual'].includes(key)?'nakama':key==='direct'?'ashiya':'yahatanishi');
    await sel('year','2024');await sel('parts',1);await sel('state',1);
    await sel('access',key==='west'?'high':key==='two'?'removed':1);
+   if(key==='west'){
+    await q('#add665').evaluate(b=>window.scrollBy({top:b.getBoundingClientRect().top-390,behavior:'instant'}));
+    await p.waitForTimeout(300);await p.screenshot({path:dir+'/'+engine+'-390-west-entry-house665.png'});
+   }
    step='open';await open();assert.equal(await cards.count(),1);await check();
    assert(await button('相談文を確認').isDisabled());
    const known=q('#visit665 .known665');assert.equal(await known.count(),key==='memory'?1:0);
    if(key==='west')await snap('start');
    if(key==='direct')await dialog.evaluate(d=>d.style.fontSize='22px');
+   if(key==='outdoor'){
+    await cards.first().locator('summary').tap();
+    await dialog.getByLabel('銘板の型番').selectOption({index:1});
+    assert.match(await cards.first().innerText(),/型番未確認/);
+   }
    if(key==='variant'){await cards.first().locator('summary').tap();await pick(0,3,2);await snap('model');}
    step='add';
    if(key==='memory'){await known.tap();assert.equal(await known.count(),0);}
@@ -211,6 +220,10 @@ if(/^r665-/.test(r.request_id)){
     assert.match(s,/高所での取り外しは依頼しません/);assert.match(s,/地面/);assert.match(s,/停止予定/);assert.match(s,/故障/);assert.match(s,/メゾネット/);assert.match(s,/受取額/);
    }
    if(['memory','west','two','direct','limit'].includes(key))await snap('memo');
+   if(key==='west'){
+    await texts.evaluate(t=>t.scrollTop=t.scrollHeight);
+    await snap('end');
+   }
    step='contact';
    assert.equal(await dialog.locator('a[href^="tel:"]').getAttribute('href'),'tel:07054162140');
    if(key==='fallback'){
@@ -225,7 +238,10 @@ if(/^r665-/.test(r.request_id)){
     assert.equal(await q('#kdc-count').inputValue(),key==='west'?'3台':'2台');
     assert.equal(area+'で、'+d,s);assert.equal(await p.evaluate(()=>sessionStorage.getItem('kdc:catalog-visit:1')),null);
     await q('#kdc-area').fill('門司区');assert(!(await q('#kdc-detail').inputValue()).includes(area));
-    if(key==='west')await p.screenshot({path:dir+'/'+engine+'-390-west-mail-house665.png'});
+    if(key==='west'){
+     await q('#kdc-area').evaluate(e=>window.scrollBy({top:e.getBoundingClientRect().top-165,behavior:'instant'}));
+     await p.waitForTimeout(330);await p.screenshot({path:dir+'/'+engine+'-390-west-mail-house665.png'});
+    }
     if(key==='other')await q('#kdc-detail').fill('訂正テスト');
     await q('#kdc-type').selectOption({label:'エアコン'});
     assert.equal(await q('#kdc-detail').inputValue(),key==='other'?'訂正テスト':'');assert.equal(await q('#kdc-count').inputValue(),'');
@@ -249,7 +265,6 @@ if(/^r665-/.test(r.request_id)){
  if(out.some(x=>!x.pass))throw Error('R665 focus check failed');
 }
 const extra665=out.splice(0);
-if(production||r.request_id!=="r665-preview-20261231-01"){
 
 if(/^r(664|665)-/.test(r.request_id)){
  const tasks=[
@@ -7717,7 +7732,6 @@ if(active661){
 out.push(...apfRows,...r664rows);
 }
 
-}
 out.push(...extra665);
 }finally{await b.close();fs.writeFileSync(dir+'/browser-'+engine+'.json',JSON.stringify({engine,total:out.length,pass:out.filter(x=>x.pass).length,rows:out},null,2));}
 if(!out.length||out.some(x=>!x.pass))process.exitCode=1;
