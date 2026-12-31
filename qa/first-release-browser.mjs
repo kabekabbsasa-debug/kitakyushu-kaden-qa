@@ -635,13 +635,21 @@ async()=>{
    if(key==='hold')await p.addInitScript(()=>{Object.defineProperty(Storage.prototype,'setItem',{value:()=>{throw Error('storage unavailable')}})});
    await p.goto(r.origin+path,{waitUntil:'load'});await fit();
    if(key==='out'){
+    step='mark';
+    const mark=q('.site-header a.brand>.brand-mark'),menu=q('header details[data-nav654]'),toggle=menu.locator(':scope>summary');
+    row.logo=await mark.evaluate(e=>[getComputedStyle(e).backgroundImage.includes('data:image/svg+xml'),e.offsetWidth,e.offsetHeight]);
+    assert(row.logo[0]&&row.logo[1]>=28&&row.logo[2]>=28);
+    assert.equal(await q('header .brand-mark>span:visible').count(),0);
+    await p.screenshot({path:dir+'/'+engine+'-'+width+'-logo-move663.png'});
+    await toggle.tap();await p.waitForTimeout(220);assert(await menu.evaluate(e=>e.open));await fit();
+    await toggle.tap();await p.waitForTimeout(220);assert(!await menu.evaluate(e=>e.open));await fit();
     step='routes';await go(q('.out663-jump a[href="#washer-disposal"]'));await p.waitForTimeout(400);
     assert.equal(new URL(p.url()).hash,'#washer-disposal');
     assert.match(await q('#washer-disposal p a').getAttribute('href'),/city.kitakyushu.lg.jp/);
     await go(q('#washer-disposal summary'));assert.equal(await q('#washer-disposal details a:visible').count(),2);
     await snap(q('#washer-disposal'),'routes');
    }else if(!js){
-    assert(await q('#r33-bundle-guide a[href="/contact?type=bundle#mail-form"]').isVisible());
+    assert(await q('#r33-bundle-guide .b49-links a[href="/contact?type=bundle#mail-form"]').isVisible());
     assert(await q('#move663').isHidden());assert(await q('#r33-bundle-guide a[href="/wakamatsu-seven-appliances"]').isVisible());
    }else{
     if(key==='west'){
@@ -810,7 +818,19 @@ async()=>{
   p.on('pageerror',e=>row.errors.push(e.message.slice(0,140)));
   p.on('response',x=>{const u=new URL(x.url());if(u.origin===r.origin&&x.status()>=400)row.failedLocal.push([x.status(),u.pathname])});
   p.setDefaultNavigationTimeout(35000);p.setDefaultTimeout(7500);
-  const fit=async()=>assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'width');
+  const fit=async()=>{
+   const layout=await p.evaluate(()=>{
+    const width=document.documentElement.scrollWidth,viewport=innerWidth;
+    if(width<=viewport+1)return {width,viewport};
+    const protruding=Array.from(document.querySelectorAll('body *')).filter(el=>{
+     const rect=el.getBoundingClientRect();return rect.right>viewport+1||rect.left< -1||el.scrollWidth>el.clientWidth+1&&el.clientWidth;
+    }).map(el=>[el.tagName,el.id||el.className,Math.round(el.getBoundingClientRect().right),el.scrollWidth,el.clientWidth]);
+    return {width,viewport,protruding};
+   });
+   if(via==='range'){row.widthChecks??=[];row.widthChecks.push(layout)}
+   if(layout.width>layout.viewport+1)row.overflow=layout;
+   assert(layout.width<=layout.viewport+1,'width '+JSON.stringify(layout).slice(0,170));
+  };
   const snap=async (name,target=answer)=>{
    await p.evaluate(()=>document.fonts.ready.then(()=>true));await target.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
    await p.waitForTimeout(160);await fit();
@@ -865,7 +885,7 @@ async()=>{
     for(const [n,x] of Object.entries({year:'2026',state:'good',parts:'yes',access:'normal',region:'yahatanishi'}))await pick(n,x);
     const amount=answer.locator('.amount663');assert.equal(await amount.innerText(),'14,000円〜18,000円');
     assert.match(await answer.innerText(),/減額前.*[\s\S]*確約ではありません/);await snap('price');
-    await p.addStyleTag({content:'html{font-size:125%!important}'});await fit();
+    step='range-125';await p.addStyleTag({content:'html{font-size:125%!important}'});await p.evaluate(()=>document.fonts.ready.then(()=>true));await fit();
     await pick('state','dirty');assert.equal(await amount.count(),0);assert.match(await answer.innerText(),/清掃/);
     await pick('state','good');assert.equal(await amount.innerText(),'14,000円〜18,000円');
     await pick('region','tobata');assert.equal(await amount.count(),0);
