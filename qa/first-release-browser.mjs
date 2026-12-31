@@ -146,7 +146,7 @@ if(/^r665-/.test(r.request_id)){
  const cases=[
  ['west',ac,390],['two',ac,320],['memory',ref,430],['other',ref,390],['variant','/model/refrigerator/haier/jr-sy15ar',320],
  ['direct','/model/aircon/daikin/s564atcv-w',390],['outdoor','/model/aircon/daikin/s36xtev-w',390],
- ['bolts','/model/drum-washing-machine/sharp/es-w114',390],['fallback',ac,320],['expire',ref,390],['manual',ref,390],['limit',ac,430]
+ ['bolts','/model/drum-washing-machine/sharp/es-w114',390],['fallback',ac,320],['expire',ref,390],['manual',ref,390],['limit',ac,430],['exception','/model/drum-washing-machine/haier/jw-td90sa',320],['older','/model/drum-washing-machine/hisense/hwf-d120xl-w',390]
  ];
  async function exercise([key,path,width]){
   const height=844,row={engine,key,path,width,height,house665:true,js:true,errors:[],failedLocal:[]};
@@ -182,7 +182,7 @@ if(/^r665-/.test(r.request_id)){
    }
    await go(path);step='settings';
    await sel('region',key==='other'?'nogata':['memory','expire','manual'].includes(key)?'nakama':key==='direct'?'ashiya':'yahatanishi');
-   await sel('year','2024');await sel('parts',1);await sel('state',1);
+   await sel('year',key==='older'?'2020':'2024');await sel('parts',1);await sel('state',1);
    await sel('access',key==='west'?'high':key==='two'?'removed':1);
    if(key==='west'){
     await q('#add665').evaluate(b=>window.scrollBy({top:b.getBoundingClientRect().top-390,behavior:'instant'}));
@@ -192,6 +192,15 @@ if(/^r665-/.test(r.request_id)){
    assert(await button('相談文を確認').isDisabled());
    const known=q('#visit665 .known665');assert.equal(await known.count(),key==='memory'?1:0);
    if(key==='west')await snap('start');
+   if(key==='exception'||key==='older'){
+    await cards.first().locator('summary').tap();
+    await pick(0,5,1);
+    if(key==='exception'){
+     assert.match(await cards.first().innerText(),/例外査定を検討/);
+     await pick(0,5,2);
+    }
+    assert.match(await cards.first().innerText(),/例外査定の対象外/);
+   }
    if(key==='direct')await dialog.evaluate(d=>d.style.fontSize='22px');
    if(key==='outdoor'){
     await cards.first().locator('summary').tap();
@@ -208,7 +217,10 @@ if(/^r665-/.test(r.request_id)){
    if(key==='bolts'){await pick(1,5,2);await pick(1,7,2);await snap('edit');}
    if(key==='limit'){for(let j=0;j<8;j++)await choose(j%7);assert.equal(await cards.count(),10);assert.equal(await q('#visit665 .grid665').count(),0);}
    step='review';const s=await see();
-   assert(s.includes('2024年製'));assert(s.length<=4000);
+   assert(s.includes(key==='older'?'2020年製':'2024年製'));
+   if(key==='exception'||key==='older'){
+    assert.match(s,/例外査定の対象外の品を除いて/);assert.match(s,key==='older'?/製造3年超/:/固定ボルトなし/);await snap('limit');
+   }assert(s.length<=4000);
    if(key==='variant'){assert.match(s,/JR-SY15AL/);assert.doesNotMatch(s,/JR-SY15AR/);}
    if(key==='direct'){assert.match(s,/直結式/);assert.match(s,/芦屋町/);}
    if(key==='outdoor')assert.match(s,/室外電源型/);
@@ -248,7 +260,7 @@ if(/^r665-/.test(r.request_id)){
    }else{
     step='remove';await button('‹ 家電・訪問先を直す').tap();await cards.last().locator('summary').tap();await cards.last().locator('.remove665').tap();
     await button('最初から').tap();assert.equal(await cards.count(),1);
-    await button('閉じる').tap();assert(await dialog.isHidden());assert.equal(await q('#kdc-year').inputValue(),'2024');
+    await button('閉じる').tap();assert(await dialog.isHidden());assert.equal(await q('#kdc-year').inputValue(),key==='older'?'2020':'2024');
    }
    row.checked=true;
   }catch(e){row.errors.push(step+' '+e.message.slice(0,320));await p.screenshot({path:dir+'/'+engine+'-'+width+'-'+key+'-error-house665.png',timeout:5000}).catch(()=>{});}
@@ -259,9 +271,9 @@ if(/^r665-/.test(r.request_id)){
  }];
  const answers665=await Promise.allSettled(sets665.map(f=>f()));
  for(const x of answers665)if(x.status==='rejected')throw x.reason;
- assert.equal(out.filter(x=>x.house665).length,12);
+ assert.equal(out.filter(x=>x.house665).length,14);
  assert.equal(out.filter(x=>x.search665).length,6);
- assert.equal(out.length,18);
+ assert.equal(out.length,20);
  if(out.some(x=>!x.pass))throw Error('R665 focus check failed');
 }
 const extra665=out.splice(0);
