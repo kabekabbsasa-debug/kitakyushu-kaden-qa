@@ -785,9 +785,18 @@ async()=>{
      await go(focus);
      const im=focus.locator('img').first();await im.evaluate(el=>Promise.race([el.decode(),new Promise((_,rej)=>setTimeout(()=>rej(Error('decode timeout')),4000))]));await go(focus);
      const frame=async()=>{const t=await focus.boundingBox();return [Math.round(t.y),Math.round(t.y+t.height)]};
-     row.frame=[await frame()];
-     await p.screenshot({path:dir+'/'+engine+'-'+width+'-'+key+'-carry661.png'});
-     row.frame.push(await frame());assert(row.frame.every(([top,bottom])=>top<height-90&&bottom>100),'frame '+row.frame);
+     const file=dir+'/'+engine+'-'+width+'-'+key+'-carry661.png';
+     const ready=([top,bottom])=>top<height-90&&bottom>100;
+     await p.waitForTimeout(500);await go(focus);row.frame=[await frame()];
+     assert(ready(row.frame[0]));await p.waitForTimeout(490);assert(ready(await frame()),'reading without screenshot');
+     await p.screenshot({path:file});row.frame.push(await frame());
+     if(!ready(row.frame[1])){
+      row.beforeRecapture=row.frame;
+      fs.renameSync(file,file.replace('.png','-moved.png'));
+      await p.waitForTimeout(370);await go(focus);await p.waitForTimeout(600);row.frame=[await frame()];
+      await p.screenshot({path:file});row.frame.push(await frame());
+     }
+     assert(row.frame.every(ready),'frame '+row.frame);
      row.current=true;
     }
    }catch(e){row.errors.push(step+' '+e.message.slice(0,210));await p.screenshot({path:dir+'/'+engine+'-'+width+'-'+key+(js?'':'-off')+'-error-carry661.png'}).catch(()=>{})}
@@ -886,6 +895,20 @@ async()=>{
 }
 },
 async()=>{
+// Pin only the calendar in these test contexts. Browser navigation entries and timers must stay native.
+const calendarFixture=async (p,iso)=>{
+ const time=Date.parse(iso);
+ const useDate=value=>{
+  const Real=globalThis.Date;
+  class Pinned extends Real{
+   constructor(...args){super(...(args.length?args:[value]))}
+   static now(){return value}
+  }
+  globalThis.Date=Pinned;
+ };
+ await p.addInitScript(useDate,time);
+};
+const measureDate=async p=>p.evaluate(()=>[Date.now(),performance.getEntriesByType('navigation')[0]?.type]);
 {
  // Freeze the browser date only. Leave formatters, navigation, input events and application logic intact.
  for(const [when,width,access] of [['2026-12-31T23:59:59+09:00',390,''],['2027-01-01T00:00:00+09:00',320,''],['2027-01-01T00:00:00+09:00',390,'high']]){
@@ -898,8 +921,9 @@ async()=>{
   p.on('response',x=>{const u=new URL(x.url());if(u.origin===r.origin&&x.status()>=400)row.failedLocal.push([x.status(),u.pathname])});
   const q=s=>p.locator(s),v=s=>q(s).inputValue();
   try{
-   await p.clock.setFixedTime(new Date(when));
+   await calendarFixture(p,when);
    assert.equal((await p.goto(r.origin+path)).status(),200);
+   row.fromDate=await measureDate(p);assert.deepEqual(row.fromDate,[Date.parse(when),'navigate']);
    const year=q('[data-kdc-check] select[name=year]');
    assert.equal(await year.locator('option[value="2028"]').count(),0);
    assert.equal(await year.locator('option[value="2027"]').count(),yr==='2027'?1:0);
@@ -910,6 +934,7 @@ async()=>{
    await p.waitForURL(/\/aircon\?.*#kdc-aircon-price-lookup/);await p.waitForLoadState('load');
    await q('#unit-note strong').waitFor({state:'visible'});
    assert.equal(await v('#unit-key'),'RAS-GT5626D');
+   row.toDate=await measureDate(p);assert.deepEqual(row.toDate,[Date.parse(when),'navigate']);
    row.kept=await v('#kdc-lookup-year');assert.equal(row.kept,yr+'年製');
    assert.equal(await v('#ac-mail-region'),access?'':'tobata');
    row.result=await q('#kdc-lookup-result').innerText();
@@ -961,12 +986,50 @@ async()=>{
    if(Object.keys(row.positions).length!==3)row.errors.push('incomplete measurements');
    row.pass=!row.errors.length&&!row.failedLocal.length;out.push(row);console.log('BROWSER_CASE '+JSON.stringify(row));await c.close();
 }
+{
+ const path='/aircon',width=390,height=844,row={engine,path,width,height,js:true,mailYear661:true,errors:[],failedLocal:[]};
+ const c=await b.newContext({viewport:{width,height},locale:'ja-JP',isMobile:true,hasTouch:true,deviceScaleFactor:1,reducedMotion:'reduce',serviceWorkers:'block'});
+ await c.route('**/*',t=>{let x=t.request(),u=new URL(x.url());return u.origin===r.origin&&x.method()==='GET'&&!/^\/(api|cdn-cgi)\//.test(u.pathname)?t.continue():t.abort()});
+ const p=await c.newPage(),q=s=>p.locator(s);p.setDefaultTimeout(7000);p.setDefaultNavigationTimeout(34000);
+ p.on('pageerror',e=>row.errors.push(e.message.slice(0,180)));
+ p.on('response',x=>{const u=new URL(x.url());if(u.origin===r.origin&&x.status()>=400)row.failedLocal.push([u.pathname,x.status()])});
+ try{
+  const before='2026-12-31T23:59:50+09:00',after='2027-01-01T00:00:10+09:00';
+  await p.addInitScript(({previous,current})=>{
+   const Real=globalThis.Date;
+   let time=location.pathname==='/aircon'?previous:current;
+   window.addEventListener('qa-next-date',()=>{time=current});
+   globalThis.Date=class Pinned extends Real{
+    constructor(...args){super(...(args.length?args:[time]))}
+    static now(){return time}
+   };
+  },{previous:Date.parse(before),current:Date.parse(after)});
+  assert.equal((await p.goto(r.origin+path)).status(),200);
+  const year=q('#kdc-lookup-year');
+  assert.equal(await year.locator('option[value="2027年製"]').count(),0);
+  assert.deepEqual(await measureDate(p),[Date.parse(before),'navigate']);
+  await p.evaluate(()=>window.dispatchEvent(new Event('qa-next-date')));
+  assert.deepEqual(await measureDate(p),[Date.parse(after),'navigate']);
+  await p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+  await q('#kdc-lookup-brand').selectOption({index:6});await year.selectOption('2027年製');await q('#kdc-lookup-cap').selectOption({index:3});await q('#ac-mail-region').selectOption({index:2});
+  assert.match(await q('#kdc-lookup-result').innerText(),/計算できません/);
+  const mail=q('#ac-mail-go');await mail.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));await p.waitForTimeout(240);await mail.tap();
+  await p.waitForURL(r.origin+'/contact?type=aircon#mail-form');await p.waitForLoadState('load');
+  await q('#kdc-year').waitFor({state:'attached'});
+  row.date=await measureDate(p);assert.deepEqual(row.date,[Date.parse(after),'navigate']);
+  row.year=await q('#kdc-year').inputValue();assert.equal(row.year,'2027年製');
+  assert.equal(await q('#kdc-area').inputValue(),'中間市');
+  assert.match(await q('#kdc-condition').inputValue(),/日立[\s\S]*2\.8kW/);
+  assert.equal(await q('#kdc-count').inputValue(),'1台');
+ }catch(e){row.errors.push(e.message.slice(0,180))}
+ row.pass=!row.errors.length&&!row.failedLocal.length;out.push(row);console.log('BROWSER_CASE '+JSON.stringify(row));await c.close();
+}
 
 }
  ]);
- added661=out.length-start;assert.equal(added661,36);
+ added661=out.length-start;assert.equal(added661,37);
  const focused=out.slice(start);
- for(const [key,n] of [['high661',8],['carry661',10],['visit661',14],['calendar661',3],['read661',1]])assert.equal(focused.filter(row=>row[key]===true).length,n,key);
+ for(const [key,n] of [['high661',8],['carry661',10],['visit661',14],['calendar661',3],['read661',1],['mailYear661',1]])assert.equal(focused.filter(row=>row[key]===true).length,n,key);
  console.log('FOCUSED_661 '+added661);
  if(out.slice(start).some(row=>!row.pass))throw Error('R661 focused validation failed');
 }
