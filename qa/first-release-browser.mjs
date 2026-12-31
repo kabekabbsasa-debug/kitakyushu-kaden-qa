@@ -636,13 +636,23 @@ async()=>{
     await p.goto(r.origin+path,{waitUntil:'load'});await fit();
     if(key==='top'){
      step='jump';await press('.jump662');await p.waitForURL('**/#home-sale');await p.waitForTimeout(570);
-     const y=(await q('#home-sale').boundingBox()).y;assert(y>=-16&&y<height-120,'jump '+y);row.landing=y;
+     const y=(await q('#home-sale').boundingBox()).y;assert(y>=63&&y<155,'jump '+y);row.landing=y;
      step='amounts';
      assert.equal(await q('.total662 strong').innerText(),'47,500円');
      assert.deepEqual(await q('.sale662 strong').allTextContents(),['15,000円','7,000円','4,000円','3,000円','10,000円','8,000円','500円']);
      const cases=await q('.sale662').evaluateAll(ns=>ns.map(a=>a.getAttribute('href')));
      assert.equal(new Set(cases).size,7);assert(cases.every(x=>x.startsWith('/case-')&&x.endsWith('-wakamatsu')));
-     await snap('#home-sale','top');await snap('.ledger662','bill');
+     // Check the anchor and the subsequent touch separately from screenshot effects on mobile WebKit.
+     await place('.rest662 summary');await q('.rest662 summary')[mobile?'tap':'click']();
+     assert(await q('.rest662').evaluate(d=>d.open));
+     await q('.rest662 summary')[mobile?'tap':'click']();assert(!await q('.rest662').evaluate(d=>d.open));
+     row.jumpAndOpen=true;
+     await snap('#home-sale','top');
+     if(engine==='webkit'&&mobile){
+       await p.goto(r.origin+'/',{waitUntil:'load'});
+       assert.equal(new URL(p.url()).hash,'');await fit();
+     }
+     await snap('.ledger662','bill');
      step='breakdown';await press('.rest662 summary');assert(await q('.rest662').evaluate(d=>d.open));
      await snap('.rest662','more');await press('.rest662 summary');assert(!await q('.rest662').evaluate(d=>d.open));
      await press('.checks662 summary');await snap('.checks662','policy');
@@ -705,20 +715,33 @@ async()=>{
   };
   const enter=async (s,url)=>{
    assert.equal(await href(s),url);
+   if(s==='.fixed-line'){
+    assert.equal(await q(s).getAttribute('target'),null);
+    assert(!((await q(s).getAttribute('rel'))||'').includes('noreferrer'));
+   }
    if(s.startsWith('.fixed'))await q(s).tap();else await press(q(s));
    await p.waitForURL(r.origin+url);await p.waitForLoadState('load');await fit();
+   if(s==='.fixed-line'){
+    const ref=await p.evaluate(()=>document.referrer);
+    assert.equal(new URL(ref).origin,r.origin);assert.equal(new URL(ref).pathname,path);
+    row.validReferrer=true;
+   }
   };
   const mail='/contact?type=',end='#mail-form',line='.fixed-line',fixed='.fixed-mail';
   const clean=async()=>assert(await p.evaluate(()=>!JSON.stringify([sessionStorage,localStorage,window.dataLayer,location.href]).includes('QA662')));
+  const initialLink=()=>q(line).evaluate(a=>[a.href,a.target,a.rel,a.getAttribute('aria-label'),a.textContent]);
   let step='entry';
   try{
    const res=await p.goto(r.origin+path);assert.equal(res.status(),200);
    if(!production)assert.match(res.headers()['x-robots-tag']||'',/noindex/i);
    await p.evaluate(()=>document.fonts.ready.then(()=>true));await fit();
+   const rest=await initialLink();
+   const restored=async()=>{assert.deepEqual(await initialLink(),rest);row.lineRestored=true;};
    if(key.startsWith('wash')){
     const email=key==='washMail';
     step='wash reset';const initial=[await href(line),await href(fixed)];
     await choose('#way661',2);await choose('#way661',0);
+    await restored();
     assert.deepEqual([await href(line),await href(fixed)],initial);
     for(const [s,label] of [['cap','6〜7kg'],['year','2025年製'],['use','国内主要・屋内で正常に動く'],['way','階段あり']])await q('#'+s+'661').selectOption({label});
     step='wash amount';
@@ -741,6 +764,8 @@ async()=>{
     step='18 towns';
     const cities=['北九州市八幡西区','中間市','直方市','北九州市八幡東区','北九州市若松区','北九州市戸畑区','北九州市小倉北区','北九州市小倉南区','北九州市門司区','遠賀郡水巻町','遠賀郡遠賀町','遠賀郡岡垣町','遠賀郡芦屋町','鞍手郡鞍手町','鞍手郡小竹町','宮若市','宗像市','飯塚市'];
     assert.deepEqual(await q('#pt-area option').evaluateAll(aa=>aa.slice(1).map(a=>a.value)),cities);
+    await choose('#pt-area',1);assert.equal(await href(line),'#pt-note-wrap');
+    await press(q('#pt-clear'));await restored();
     const area=width===320?'遠賀郡岡垣町':'鞍手郡小竹町';await q('#pt-area').selectOption(area);
     for(const [k,i] of [['size',3],['refYear',2],['cooling',1],['type',2],['dry',6],['bolts',2]])await choose('#pt-'+k,i);
     step='single item';
@@ -753,6 +778,14 @@ async()=>{
     assert.equal(await href(fixed),mail+'bundle'+end);
     assert.match(await q('#pt-copy').innerText(),/2台/);
     await q('#pt-washYear').selectOption({label:'2022年製'});await one();
+    step='selected bundle LINE';
+    const note=await read('#pt-note');assert.equal(await href(line),'#pt-note-wrap');
+    assert.match(await q(line).getAttribute('aria-label'),/冷蔵庫/);
+    await go(q('#pt-total'));await q(line).tap();await p.waitForURL(r.origin+path+'#pt-note-wrap');
+    await p.waitForTimeout(380);assert.equal(await read('#pt-note'),note);
+    const title=await q('#pt-note-wrap h2').boundingBox();
+    assert(title.y>=60&&title.y<height-85,'draft heading outside viewport '+title.y);
+    assert.match(await href('#pt-note-wrap .pt-line'),/^https:\/\/lin\.ee\//);
     await snap('#pt-note-wrap h2');
     step='fridge destination';await enter(width===320?fixed:'#pt-mail',mail+'refrigerator'+end);
     assert.equal(await read('#kdc-area'),area);assert.equal(await read('#kdc-type'),'冷蔵庫');
@@ -779,6 +812,8 @@ async()=>{
     const variant=key==='coldMail'&&width===320;
     const model=drum?'ES-7S1':variant?'JR-SY15AL':'R-V32TV';
     const field=(n,index)=>q('#visit-check select[data-to]').nth(n).selectOption({index});
+    await choose('#v-area',2);assert.equal(await href(line),await href('#v-next'));
+    await choose('#v-area',0);await restored();
     step='pick model';
     await q('#v-code').fill(model);await press(q('#v-found button').first());
     assert((await q('#v-pick strong').textContent()).includes(model));
@@ -792,6 +827,12 @@ async()=>{
      if(drum){
       await q('#v-year').selectOption('2025');assert.match(await voice(),/2025年製/);
       assert.doesNotMatch(await voice(),/製造年はラベルで確認/);
+      step='drum LINE worksheet';
+      if(width===320)await q('#v-year').selectOption('2024');
+      await go(q('#v-next'));await enter(line,await href('#v-next'));await q('.v-received').waitFor();
+      assert.equal(await read('#prep61-area'),'北九州市八幡西区');assert.equal(await read('#prep61-model'),model);
+      assert.equal(await read('#prep61-year'),width===320?'':'2025年製');
+      assert.equal(await q('#r86-drum-carry').evaluate(e=>e.selectedIndex),2);
      }
     }else await snap('#v-next');
     if(!drum){
@@ -890,9 +931,36 @@ async()=>{
    if(area==='mizumaki'&&via==='mail')await snap(q('#kdc-region'),'fridge-area');
    if(area==='iizuka')await snap(q('.ask662'),'recorder-area');
    await fit();
+   if(code==='aircon/toshiba/ras-k221m'&&area==='tobata'){
+    step='price row and visit';
+    const jump=q('a.visit-reference662'),answer=q('[data-result]'),amount=q('#reference662-2024');
+    for(const [name,x] of [['year','2024'],['state','good'],['parts','yes'],['access','normal']])await q('#kdc-'+name).selectOption(x);
+    await reg.selectOption('yahatanishi');
+    assert.match(await answer.innerText(),/12,000円/);assert.equal(await jump.count(),0);
+    for(const choice of ['mizumaki','tobata']){
+     await reg.selectOption(choice);
+     assert.match(await answer.innerText(),/出張.*個別/);assert.doesNotMatch(await answer.innerText(),/12,000円/);
+     assert.equal(await jump.getAttribute('href'),'#reference662-2024');
+     assert.equal(await amount.locator('td').innerText(),'12,000円');
+    }
+    await snap(answer,'reference');
+    await act(jump);await p.waitForURL('**#reference662-2024');
+    await p.waitForFunction(()=>{const box=document.getElementById('reference662-2024')?.getBoundingClientRect();return box&&box.top>=0&&box.bottom<=innerHeight});
+    await act(q('a.visit-back662'));await p.waitForURL('**#kdc-region');assert.equal(await reg.inputValue(),area);
+    await q('#kdc-state').selectOption('bad');assert.equal(await jump.count(),0);assert.equal(await amount.count(),0);
+    await q('#kdc-state').selectOption('good');assert.equal(await jump.count(),1);
+    await q('#kdc-year').selectOption('unknown');assert.equal(await jump.count(),0);
+    await q('#kdc-year').selectOption('2024');row.reference662=true;
+   }
+   if(code==='refrigerator/toshiba/gr-r41gl'&&area==='mizumaki'){
+    step='no applicable table';
+    for(const [name,x] of [['year','2024'],['state','good'],['parts','yes'],['access','normal']])await q('#kdc-'+name).selectOption(x);
+    assert.equal(await q('a.visit-reference662').count(),0);row.noReference662=true;
+   }
    if(['top','bottom','price','restore','high'].includes(via)){
     step='high';const before=await q(photo).evaluateAll(as=>as.map(a=>a.href));assert(before.length>=3);
     await access.selectOption('high');assert.equal(await q(photo).count(),0);
+    assert.equal(await q('a.visit-reference662').count(),0);
     assert.equal(await q('.early-cta a.button').getAttribute('href'),'/contact#mail-form');
     assert(await q('.high662').isVisible());assert.match(await q('[data-result]').innerText(),/高所の取り外しは対応不可/);
     assert.doesNotMatch(await q('main').innerText(),/撮影してください|写真査定を準備|写真と銘板でご相談|写真で対応可否を確認|写真をご用意ください/);
@@ -4473,7 +4541,7 @@ const laneB661=async()=>{
       await choose('ES-7S1');await q('#v-year').selectOption('2024');assert.doesNotMatch(await answer(),/円/);
       assert.deepEqual(await q('#visit-check [data-to]').evaluateAll(els=>els.map(e=>e.selectedIndex)),[2,2,0,1]);
       step='local mail';await q(width<700&&west?'.fixed-mail':'#v-mail').click();await p.waitForURL(dest);await q('#dc-review').waitFor();
-      assert.equal(await val('#kdc-model'),'シャープ ES-7S1');assert.equal(await val('#kdc-year'),'2024年製');assert.equal(await val('#kdc-area'),area);
+      assert.equal(await val('#kdc-model'),'シャープ ES-7S1');assert.equal(await val('#kdc-year'),active662?'':'2024年製');if(active662)assert.match(await val('#kdc-condition'),/ラベルで要確認/);assert.equal(await val('#kdc-area'),area);
       const memo=await val('#kdc-condition');for(const token of ['ドラム式','73kg','乾燥が弱い','ボルトがない','室内階段'])assert(memo.includes(token),token);
       assert.doesNotMatch(memo,/円/);assert.equal(await p.evaluate(()=>sessionStorage.getItem('kdc:drum:mail:1')),null);
       if(west)await snap('mail','#kdc-model');
@@ -5772,7 +5840,7 @@ if(/^r(653|654|655|656|657|658|659|660|661|662)-/.test(r.request_id)){
    assert.doesNotMatch(await ans(),/円/);
    if(width===390){
     step='mail';await tap(q('#v-mail'));await p.waitForURL('**/contact?type=drum#mail-form');await q('#dc-review').waitFor();
-    assert.equal(await q('#kdc-year').inputValue(),'2024年製');assert.match(await q('#kdc-condition').inputValue(),/参考表にないため、ラベルで要確認/);
+    assert.equal(await q('#kdc-year').inputValue(),active662?'':'2024年製');assert.match(await q('#kdc-condition').inputValue(),/参考表にないため、ラベルで要確認/);
     assert.doesNotMatch(await q('#kdc-condition').inputValue(),/円/);
    }else{
     step='memo';await tap(q('#v-next'));await p.waitForURL('**/estimate-prep?*#line-memo');await q('.v-received').waitFor();
@@ -5793,7 +5861,7 @@ if(/^r(653|654|655|656|657|658|659|660|661|662)-/.test(r.request_id)){
    await q('#v-year').selectOption('2021');
    if(width===390){
     await tap(q('#v-mail'));await p.waitForURL('**/contact?type=drum#mail-form');await q('#dc-review').waitFor();
-    assert.equal(await q('#kdc-year').inputValue(),'2021年製');assert.match(await q('#kdc-condition').inputValue(),/参考表の範囲外のため、ラベルで要確認/);
+    assert.equal(await q('#kdc-year').inputValue(),active662?'':'2021年製');assert.match(await q('#kdc-condition').inputValue(),/参考表の範囲外のため、ラベルで要確認/);
    }else{
     await tap(q('#v-next'));await p.waitForURL('**/estimate-prep?*#line-memo');await q('.v-received').waitFor();
     assert.equal(await q('#prep61-year').inputValue(),'');assert.equal(await q('#prep61-area').inputValue(),'北九州市八幡西区');
