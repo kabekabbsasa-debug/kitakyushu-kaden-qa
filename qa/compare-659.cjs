@@ -1,6 +1,6 @@
-// Observe scroll and navigation without screenshots at the verified preview.
+// Observe scroll and navigation without screenshots on production.
 const {webkit}=require('playwright'),fs=require('node:fs'),assert=require('node:assert/strict');
-const origin='https://13510253.kitakyushu-kaden.pages.dev',engine='webkit',r={origin},rows=[];
+const origin='https://kitakyushu-kaden.jp',engine='webkit',r={origin},rows=[];
 (async()=>{
  const b=await webkit.launch();
  try{
