@@ -228,6 +228,11 @@ if(/^r665-/.test(r.request_id)){
    if(key==='bolts'){await pick(1,5,2);await pick(1,7,2);await snap('edit');}
    if(key==='limit'){for(let j=0;j<8;j++)await choose(j%7);assert.equal(await cards.count(),10);assert.equal(await q('#visit665 .grid665').count(),0);}
    step='review';const s=await see();
+   const labels=await q('#visit665 p.warn665:visible').allTextContents();
+   const units=labels.filter(v=>v.includes('国外メーカー製'));
+   const expectedUnits={none:[1,2],bolts:[2],outside:[2],some:[2],exception:[1],older:[1],limit:[6]}[key]||[];
+   assert.deepEqual(units.flatMap(t=>{assert.match(t,/^ドラム式（[0-9台目・]+）/);return Array.from(t.matchAll(/ドラム式（([0-9台目・]+)）/g),m=>m[1]).flatMap(v=>[...v.matchAll(/(\d+)台目/g)].map(m=>Number(m[1])))}).sort((a,b)=>a-b),expectedUnits);
+   row.warningUnits=expectedUnits;
    assert(s.includes(key==='older'?'2020年製':'2024年製'));
    if(key==='exception'||key==='older'){
     assert.match(s,/例外査定の対象外の品を除いて/);assert.match(s,key==='older'?/製造3年超/:/固定ボルトなし/);await snap('limit');
@@ -297,7 +302,7 @@ if(/^r665-/.test(r.request_id)){
  if(out.some(x=>!x.pass))throw Error('R665 focus check failed');
 }
 const extra665=out.splice(0);
-if(production||r.request_id!=="r665-preview-20261231-04"){
+if(production||r.request_id!=="r665-preview-20261231-05"){
 
 if(/^r(664|665)-/.test(r.request_id)){
  const tasks=[
