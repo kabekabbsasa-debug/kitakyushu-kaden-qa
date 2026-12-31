@@ -760,13 +760,16 @@ async()=>{
        const tips=await q('#pt-tips').textContent(),text=await voice();
        assert.equal(tips.includes('製造3年を超える'),blocked);
        assert.equal(text.includes('冷蔵庫だけなら'),blocked);
+       const shared=await q('#pt-note').inputValue();
+       assert.match(shared,blocked?/冷蔵庫だけ/:/例外査定/);
+       assert.doesNotMatch(shared,/同じ日に引き取れるか/);
        assert.doesNotMatch(text,/２台とも|１台ずつ/);
        if(!blocked)assert.match(text,/例外査定/);
       };
       await ageCheck(2022,true);await ageCheck(yr-3,false);await ageCheck(yr-4,true);
       await set('washYear',0);assert.match(await voice(),/製造年は未確認[\s\S]*例外査定/);
       await set('dry',1);assert.match(await voice(),/２台とも/);
-      step='switch back';
+      step='switch back';assert.match(await q('#pt-note').inputValue(),/同じ日に引き取れるか/);
       await set('type',1);assert.doesNotMatch(await voice(),/ボルト|ドラム式|80kg/);
       await press(q('#pt-clear'));assert.doesNotMatch(await voice(),/縦型|ドラム式/);
       await set('size',4);await q('#pt-refYear').selectOption({label:'2024年製'});await set('cooling',1);
@@ -798,6 +801,16 @@ async()=>{
      }
      assert(row.frame.every(ready),'frame '+row.frame);
      row.current=true;
+     if(key==='pair'){
+      step='pair common note';
+      await q('#pt-dry').selectOption({index:6});assert.match(await voice(),/冷蔵庫だけなら/);
+      const memo=await q('#pt-note').inputValue();
+      assert.match(memo,/冷蔵庫だけ/);assert.doesNotMatch(memo,/同じ日に引き取れるか/);
+      await press(q('#pt-mail'));await p.waitForURL(r.origin+'/contact?type=bundle#mail-form');await p.waitForLoadState('load');
+      const kept=await q('#kdc-condition').inputValue();
+      assert.match(kept,/冷蔵庫だけ/);assert.doesNotMatch(kept,/同じ日に引き取れるか/);
+      assert.equal(await q('#kdc-area').inputValue(),'中間市');row.commonNote=true;
+     }
     }
    }catch(e){row.errors.push(step+' '+e.message.slice(0,210));await p.screenshot({path:dir+'/'+engine+'-'+width+'-'+key+(js?'':'-off')+'-error-carry661.png'}).catch(()=>{})}
    row.pass=!row.errors.length&&!row.failedLocal.length;out.push(row);console.log('BROWSER_CASE '+JSON.stringify(row));await p.close();
@@ -1025,11 +1038,139 @@ const measureDate=async p=>p.evaluate(()=>[Date.now(),performance.getEntriesByTy
  row.pass=!row.errors.length&&!row.failedLocal.length;out.push(row);console.log('BROWSER_CASE '+JSON.stringify(row));await c.close();
 }
 
+{
+ for(const [when,width,input,expected] of [
+  ['2026-12-31T23:59:59+09:00',390,'2027',''],
+  ['2027-01-01T00:00:00+09:00',320,'2027','2027年製'],
+  ['2027-01-01T00:00:00+09:00',390,'2028年製','']]){
+  const height=width===320?640:844,path='/estimate-prep?type=tv#line-memo';
+  const row={engine,path,width,height,js:true,photoYear661:true,when,input,errors:[],failedLocal:[]};
+  const c=await b.newContext({viewport:{width,height},locale:'ja-JP',isMobile:true,hasTouch:true,deviceScaleFactor:1,reducedMotion:'reduce',serviceWorkers:'block'});
+  await c.route('**/*',t=>{let x=t.request(),u=new URL(x.url());return u.origin===r.origin&&x.method()==='GET'&&!/^\/(api|cdn-cgi)\//.test(u.pathname)?t.continue():t.abort()});
+  const p=await c.newPage(),q=s=>p.locator(s);p.setDefaultTimeout(7000);p.setDefaultNavigationTimeout(34000);
+  p.on('pageerror',e=>row.errors.push(e.message.slice(0,140)));
+  p.on('response',x=>{const u=new URL(x.url());if(u.origin===r.origin&&x.status()>=400)row.failedLocal.push([x.status(),u.pathname])});
+  let step='prep';
+  try{
+   await calendarFixture(p,when);assert.equal((await p.goto(r.origin+path)).status(),200);
+   assert.deepEqual(await measureDate(p),[Date.parse(when),'navigate']);
+   await q('#prep61-type').selectOption('tv');
+   await q('#prep61-year').fill(input);
+   await q('#prep61-memo').fill('QA_ONLY');
+   const go=q('#fr22-to-contact');await go.evaluate(a=>a.scrollIntoView({behavior:'instant',block:'center'}));await p.waitForTimeout(280);
+   await go.tap();step='arrival';
+   await p.waitForURL(/\/contact\?type=tv[^#]*#mail-form/);await p.waitForLoadState('load');
+   assert.deepEqual(await measureDate(p),[Date.parse(when),'navigate']);
+   step='fields';
+   const u=new URL(p.url());assert.equal(u.searchParams.get('year')||'',expected);
+   assert.deepEqual([...u.searchParams.keys()].sort(),expected?['type','year']:['type']);
+   row.year=await q('#kdc-year').inputValue();assert.equal(row.year,expected);
+   assert.equal(await q('#kdc-type').inputValue(),'テレビ・レコーダー');
+   assert.equal(await q('#kdc-detail').inputValue(),'');
+   await q('#kdc-type').selectOption({label:'冷蔵庫'});
+   assert.equal(await q('#kdc-year').inputValue(),'');
+  }catch(e){row.errors.push(step+' '+e.message.slice(0,200))}
+  row.pass=!row.errors.length&&!row.failedLocal.length;out.push(row);console.log('BROWSER_CASE '+JSON.stringify(row));await c.close();
+ }
+}
+
+{
+ // Fresh same-tab visits only. No submit, external requests, real contact data or copied quotes.
+ for(const [width,via] of [[320,'mail'],[320,'prep'],[390,'mail'],[390,'prep']]){
+  const height=width===320?640:844,mail=via==='mail',correct=width===390;
+  const path='/washing-machine',target=mail?'/contact?type=washing#mail-form':'/estimate-prep?type=washing#line-memo';
+  const row={engine,path,width,height,js:true,washPass661:true,via,errors:[],failedLocal:[]};
+  const c=await b.newContext({viewport:{width,height},locale:'ja-JP',isMobile:true,hasTouch:true,deviceScaleFactor:1,reducedMotion:'reduce',serviceWorkers:'block'});
+  await c.route('**/*',t=>{
+   const req=t.request(),url=new URL(req.url());
+   if(url.origin!==r.origin||/^\/(?:api|cdn-cgi)(?:\/|$)/.test(url.pathname)||!['GET','HEAD'].includes(req.method()))return t.abort();
+   return t.continue();
+  });
+  const p=await c.newPage(),q=s=>p.locator(s),value=s=>q(s).inputValue();
+  p.setDefaultTimeout(7000);p.setDefaultNavigationTimeout(35000);
+  p.on('pageerror',e=>row.errors.push(e.message.slice(0,150)));
+  p.on('response',x=>{const u=new URL(x.url());if(u.origin===r.origin&&x.status()>=400)row.failedLocal.push([u.pathname,x.status()])});
+  const year=mail?'#kdc-year':'#prep61-year',memo=mail?'#kdc-condition':'#prep61-memo';
+  const item=mail?'#kdc-type':'#prep61-type',type=mail?'洗濯機・ドラム式洗濯機':'washing';
+  const emptyTransfer=()=>p.evaluate(()=>sessionStorage.getItem('kdc:wash:661')===null&&localStorage.getItem('kdc:wash:661')===null);
+  const fit=async()=>assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'horizontal overflow');
+  let step='source';
+  try{
+   assert.equal((await p.goto(r.origin+path)).status(),200);
+   await q('#wash661').waitFor({state:'visible'});
+   const use=correct?'国内主要・屋内で正常に動く':'脱水・給排水に不具合あり',cap='6〜7kg',way='階段あり',date='2025年製';
+   for(const [id,label] of [['cap661',cap],['year661',date],['use661',use],['way661',way]])await q('#'+id).selectOption({label});
+   const offer=await q('#answer661').innerText();
+   if(correct)assert.match(offer,/6,000円[〜～]13,000円/);
+   else assert.doesNotMatch(offer,/円/);
+   await fit();assert.equal(p.url(),r.origin+path);assert(await emptyTransfer(),'stored before explicit tap');
+   step='tap';
+   const next=q('#wash661 a[data-wash-pass="'+via+'"]');
+   assert.equal(await next.getAttribute('href'),target);
+   if(mail){
+     const group=q('#wash661 .take661');
+     await group.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+     await p.waitForTimeout(480);
+     const pos=await group.boundingBox();
+     assert(pos.y>70&&pos.y+pos.height<height-70);
+     await p.screenshot({path:dir+'/'+engine+'-'+width+'-wash-pass661.png'});
+     row.before=Math.round(pos.y);row.after=Math.round((await group.boundingBox()).y);
+   }
+   await next.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+   await p.waitForTimeout(200);await next.tap();
+   await p.waitForURL(r.origin+target);await p.waitForLoadState('load');
+   step='received';
+   assert.equal(await value(item),type);assert.equal(await value(year),date);
+   const text=await value(memo);
+   for(const fact of ['縦型洗濯機',cap,use,way])assert(text.includes(fact),'missing '+fact);
+   assert.doesNotMatch(text,/円|[￥¥]|5,000|6,000|13,000|AQW-S7E4|八幡西区/);
+   if(!mail){
+    const message=await value('#prep61-output');
+    for(const fact of [date,cap,use,way])assert(message.includes(fact),'missing in photo memo '+fact);
+    assert.doesNotMatch(message,/5,000円|6,000円|13,000円/);
+   }
+   const blank=mail?['#kdc-person','#kdc-company','#kdc-email','#kdc-phone','#kdc-area','#kdc-model']:['#prep61-area','#prep61-brand','#prep61-model'];
+   for(const id of blank)assert((await value(id))==='','unexpected input '+id);
+   assert.equal(p.url(),r.origin+target);assert(await emptyTransfer(),'handoff was not consumed');
+   await fit();row.received=true;row.privateFieldsBlank=true;row.priceExcluded=true;
+   if(correct){
+    step='edited';
+    // A corrected email field must survive a category change. The preparation page
+    // intentionally clears product-specific fields on category changes, so edit in place.
+    const revised='2024年製',note='訂正後の確認用メモ';
+    await q(year).fill(revised);await q(memo).fill(note);await q(memo).blur();
+    if(mail)await q(item).selectOption('冷蔵庫');
+    else{
+     await q('#prep61-brand').fill('確認用');await q('#prep61-brand').blur();
+     const message=await value('#prep61-output');
+     assert(message.includes(revised)&&message.includes(note),'manual corrections missing in prepared memo');
+     for(const old of [date,cap,use])assert(!message.includes(old),'old value in prepared memo');
+    }
+    assert.equal(await value(year),revised);assert.equal(await value(memo),note);
+    row.edited=true;
+   }else{
+    step='switch';
+    await q(item).selectOption(mail?'冷蔵庫':'refrigerator');
+    assert.equal(await value(year),'');assert.equal(await value(memo),'');
+    if(!mail){
+     const message=await value('#prep61-output');
+     for(const old of [date,cap,use,way])assert(!message.includes(old),'old washer data in refrigerator memo');
+    }
+    await q(item).selectOption(type);
+    assert.equal(await value(year),'');assert.equal(await value(memo),'');
+    row.cleared=true;
+   }
+   await fit();assert(await emptyTransfer(),'handoff persisted after editing or switching');
+  }catch(e){row.errors.push(step+' '+e.message.slice(0,195))}
+  row.pass=!row.errors.length&&!row.failedLocal.length;out.push(row);console.log('BROWSER_CASE '+JSON.stringify(row));await c.close();
+ }
+}
+
 }
  ]);
- added661=out.length-start;assert.equal(added661,37);
+ added661=out.length-start;assert.equal(added661,44);
  const focused=out.slice(start);
- for(const [key,n] of [['high661',8],['carry661',10],['visit661',14],['calendar661',3],['read661',1],['mailYear661',1]])assert.equal(focused.filter(row=>row[key]===true).length,n,key);
+ for(const [key,n] of [['high661',8],['carry661',10],['visit661',14],['calendar661',3],['read661',1],['mailYear661',1],['photoYear661',3],['washPass661',4]])assert.equal(focused.filter(row=>row[key]===true).length,n,key);
  console.log('FOCUSED_661 '+added661);
  if(out.slice(start).some(row=>!row.pass))throw Error('R661 focused validation failed');
 }
