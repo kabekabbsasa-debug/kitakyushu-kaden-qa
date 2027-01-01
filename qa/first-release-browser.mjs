@@ -2972,12 +2972,27 @@ for(const [start,key,width,js,words] of samplecases){
     const capture=async()=>{
      const file=dir+'/'+engine+'-'+width+'-tobata-general660.png';
      const values=[await y()];
-     await p.screenshot({path:file,caret:'initial'});
+     if(engine==='webkit'){
+      // On WebKit, screenshot() changes the page stylesheet even with caret:initial.
+      // Capture real screencast frames instead, preserving the existing position limits.
+      const trace=file.replace('.png','-reading.zip');
+      await c.tracing.start({screenshots:true,snapshots:true,sources:false});
+      let sample;
+      try{
+       await p.waitForTimeout(500);
+       assert((await q('#kdc-lookup-model').ariaSnapshot()).includes(slug));
+       sample=await y();await p.waitForTimeout(500);
+      }finally{await c.tracing.stop({path:trace});}
+      row.frameEvidence={middle:sample,trace:trace.split('/').pop(),jpeg:fs.readFileSync(trace).includes(Buffer.from('.jpeg'))};
+      assert(row.frameEvidence.jpeg,'missing screencast frame');
+      assert(Math.abs(sample-values[0])<4,'mid-capture shift '+sample);
+     }else await p.screenshot({path:file,caret:'initial'});
      values.push(await y());return values;
     };
     row.frame=await capture();
     if(!row.frame.every(n=>n>65&&n<height-150)||Math.abs(row.frame[0]-row.frame[1])>=4){
      row.originalShot=row.frame;
+     if(engine==='webkit')throw Error('screencast shift '+row.frame);
      fs.renameSync(dir+'/'+engine+'-'+width+'-tobata-general660.png',dir+'/'+engine+'-'+width+'-tobata-general660-moved.png');
      await q('#kdc-lookup-model').evaluate(e=>window.scrollBy({top:e.getBoundingClientRect().top-116,behavior:'instant'}));
      await p.waitForTimeout(350);
