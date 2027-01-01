@@ -1,53 +1,73 @@
 const {webkit}=require('playwright'),fs=require('node:fs'),assert=require('node:assert/strict');
-const origin='https://kitakyushu-kaden.jp',engine='webkit',r={origin},out=[],production=true,restored=true;
+const origin='https://58a9a0cd.kitakyushu-kaden.pages.dev',engine='webkit',out=[];
 (async()=>{
 const b=await webkit.launch();
 try{
- for(const mode of ['sequence','direct','repeat']){
-  const width=430;
-  const ctx=await b.newContext({viewport:{width,height:844},deviceScaleFactor:1,isMobile:width<600,hasTouch:width<600,locale:'ja-JP',serviceWorkers:'block'});
-  await ctx.route('**/*',route=>new URL(route.request().url()).origin===r.origin&&['GET','HEAD'].includes(route.request().method())?route.continue():route.abort());
-  const p=await ctx.newPage();
-
-  if(mode==='sequence')for(const pre of ['/','/television','/blu-ray-recorder']){
-   const preResponse=await p.goto(origin+pre,{waitUntil:'load',timeout:45000});
-   assert.equal(preResponse.status(),200);
-  }
-  for(const path of ['/models']){
-   const row={engine,width,path,errors:[]},errors=[],failed=[];
-   const err=e=>errors.push(String(e.message).slice(0,160)),resp=x=>{if(new URL(x.url()).origin===r.origin&&x.status()>=400)failed.push([x.status(),new URL(x.url()).pathname]);};
-   p.on('pageerror',err);p.on('response',resp);
-   const begin=Date.now(),active=new Map();row.mode=mode;row.found=0;
-   p.on('request',req=>{if(req.url().startsWith(origin+'/'))active.set(req,new URL(req.url()).pathname)});
-   for(const event of ['requestfinished','requestfailed'])p.on(event,req=>active.delete(req));
+ for (const [width,height] of [[320,640],[390,844],[430,932]]){
+  for (const reducedMotion of ['reduce','no-preference']){
+   const row={engine,width,height,reducedMotion,path:'/drum-washing-machine',errors:[],failedLocal:[],frames:[],capture:false};
+   const ctx=await b.newContext({viewport:{width,height},isMobile:true,hasTouch:true,deviceScaleFactor:1,locale:'ja-JP',reducedMotion,serviceWorkers:'block'});
+   await ctx.route('**/*',route=>{const req=route.request(),url=new URL(req.url());return req.method()==='GET'&&url.origin===origin&&!/^\/(api|cdn-cgi)\//.test(url.pathname)?route.continue():route.abort()});
+   const p=await ctx.newPage();p.setDefaultTimeout(8000);p.setDefaultNavigationTimeout(35000);
+   p.on('pageerror',e=>row.errors.push(e.message.slice(0,140)));
+   p.on('response',res=>{if(new URL(res.url()).origin===origin&&res.status()>=400)row.failedLocal.push([res.status(),new URL(res.url()).pathname])});
+   const q=s=>p.locator(s),sel=(s,index)=>q(s).selectOption({index});
+   const go=async loc=>{await loc.evaluate(e=>e.scrollIntoView({block:'center',behavior:'instant'}));await p.waitForTimeout(160)};
+   const press=async loc=>{await go(loc);await loc.tap();await p.waitForTimeout(110)};
+   const card=q('#carry661'),summary=card.locator('summary'),voice=()=>q('#spoken661').textContent();
+   const frame=async()=>{const t=await card.boundingBox();return [Math.round(t.y),Math.round(t.y+t.height)]};
+   const pick=(n,index)=>q('#visit-check select[data-to]').nth(n).selectOption({index});
+   const search=async model=>{await q('#v-code').fill(model);await press(q('#v-found button').first());assert((await q('#v-pick strong').textContent()).includes(model))};
    try{
-    const response=await p.goto(r.origin+path+(restored&&path.startsWith('/model/')?'?q=QA_INPUT_SENTINEL#QA_INPUT_SENTINEL':''),{waitUntil:'load',timeout:45000});
-    row.loadMs=Date.now()-begin;
-    assert.equal(response.status(),200);if(production)assert.doesNotMatch(response.headers()['x-robots-tag']||'',/noindex/i);else assert.match(response.headers()['x-robots-tag']||'',/noindex/i);
-    assert(await p.title());assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'overflow');
-    if(restored){
-    p.setDefaultTimeout(7500);
+    const resp=await p.goto(origin+row.path);assert.equal(resp.status(),200);
+    await p.evaluate(()=>document.fonts.ready.then(()=>true));
+    await press(q('.skip661'));await p.waitForURL('**#carry-fields661');
+    assert(await q('#carry-fields661').isVisible());
+    await search('ES-S7J');await sel('#v-area',2);await pick(1,2);await pick(3,2);
+    assert.match(await voice(),/中間市[\s\S]*ES-S7J[\s\S]*73kg[\s\S]*固定ボルトがありません/);
+    await pick(1,1);assert.doesNotMatch(await voice(),/ボルトがありません/);
+    await pick(1,2);assert.match(await q('#v-result').innerText(),/ボルトなし/);
+    assert.match(await q('#v-mail').getAttribute('href'),/^\/contact\?type=drum#mail-form/);
+    const memo=await voice();
+    await press(summary);assert(await q('#spoken661').isVisible());assert.equal(await voice(),memo);
+    assert.match(memo,/受け取れますか[\s\S]*支払い/);
+    assert.equal(await q('#carry661 a').getAttribute('href'),'/about#payout-check');
+    await go(card);await card.locator('img').first().evaluate(el=>el.decode());await go(card);
+    await p.waitForTimeout(500);await go(card);
+    for(const delay of [0,490,510,1000,1000]){
+     if(delay)await p.waitForTimeout(delay);
+     row.frames.push(await frame());
     }
-    if(path==='/models'){
-     const input=p.locator('#model-query');for(const [q,expected] of [['MSZ-GV2223','/model/aircon/mitsubishi/msz-gv2223'],['4T-C50CH1','/model/television/sharp/4t-c50ch1'],['2B-C10GW1','/model/blu-ray-recorder/sharp/2b-c10gw1'],['NR-E41EX1','/model/refrigerator/panasonic/nr-e41ex1'],['ES-GE5K','/model/washing-machine/sharp/es-ge5k'],...(restored&&width===390?[["CSH-B22CR","/model/aircon/corona/csh-b22cr"],["SRK2223R","/model/aircon/mitsubishi-heavy/srk2223r"],["JAA-CS224A","/model/aircon/haier/jaa-cs224a"],["HA-S40G2-W","/model/aircon/hisense/ha-s40g2-w"],["75U98S","/model/television/hisense/75u98s"],["MRO-S7CA","/model/microwave/hitachi/mro-s7ca"],["DMR-4X410","/model/blu-ray-recorder/panasonic/dmr-4x410"],["HWF-B90SS-W","/model/drum-washing-machine/hisense/hwf-b90ss-w"]]:[])]){
-      await input.fill(q);await p.locator('.model-result-primary[href="'+expected+'"]').first().waitFor({timeout:45000});
-      row.found++;
-     }
-     await input.fill('ZZZ-NONEXISTENT-TEST');await p.waitForFunction(()=>document.querySelector('#model-status').textContent.includes('一致する掲載型番はありません'));
-     await input.fill('');await p.waitForFunction(()=>!document.querySelector('.model-result-item'));
+    assert(row.frames.every(([top,bottom])=>top<height-90&&bottom>100),'lost text');
+    assert(row.frames.every(([top])=>Math.abs(top-row.frames[0][0])<4),'position moved');
+    assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    assert.equal(await voice(),memo);
+    await press(summary);assert(!await q('#spoken661').isVisible());
+    await press(summary);assert(await q('#spoken661').isVisible());assert.equal(await voice(),memo);
+    row.reopen=true;
+    // Reproduce the screenshot separately, after the uninterrupted reading check.
+    row.photoChecks=[];
+    for(const method of ['default','caret-visible','blurred']){
+      await go(card);await p.waitForTimeout(500);
+      const state=async()=>p.evaluate(()=>{const a=document.activeElement;return [Math.round(document.querySelector('#carry661').getBoundingClientRect().top),Math.round(scrollY),a.tagName,a.id,a.dataset.to||'',location.hash]});
+      const record={method,before:await state()};
+      if(method==='blurred')await p.evaluate(()=>document.activeElement.blur());
+      record.at=await state();
+      await p.screenshot(method==='caret-visible'?{caret:'initial'}:{});
+      record.after=await state();
+      await p.waitForTimeout(270);record.rest=await state();
+      record.stable=[record.at,record.after,record.rest].every(a=>Math.abs(a[0]-record.before[0])<4);
+      row.photoChecks.push(record);
     }
-    assert.equal(row.found,5);row.cleared=true;
-   }catch(e){row.errors.push(String(e.message).slice(0,400))}
-   row.totalMs=Date.now()-begin;row.pending=[...active.values()].slice(0,10);
-   p.off('pageerror',err);p.off('response',resp);
-   row.errors.push(...errors);row.failedLocal=failed;row.pass=!row.errors.length&&!failed.length;out.push(row);
-   console.log('BROWSER_CASE '+JSON.stringify(row));
+    row.stillSelected=(await voice())===memo;
+    assert(row.stillSelected);
+   }catch(e){row.errors.push(e.message.slice(0,220));}
+   row.pass=!!row.reopen&&!row.errors.length&&!row.failedLocal.length;
+   out.push(row);console.log('BROWSER_CASE '+JSON.stringify(row));await ctx.close();
   }
-  await ctx.close();
  }
-
 }finally{await b.close()}
-const pass=out.length===3&&out.every(x=>x.pass);
+const pass=out.length===6&&out.every(x=>x.pass);
 fs.mkdirSync('evidence',{recursive:true});
 fs.writeFileSync('evidence/summary.json',JSON.stringify({origin,pass,rows:out,frames:{}}));
 if(!pass)process.exitCode=1;
