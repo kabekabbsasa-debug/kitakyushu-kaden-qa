@@ -1,5 +1,5 @@
 const {webkit}=require('playwright'),fs=require('node:fs'),assert=require('node:assert/strict');
-const origin='https://cb65e387.kitakyushu-kaden.pages.dev',engine='webkit',out=[];
+const origin='https://536d5755.kitakyushu-kaden.pages.dev',engine='webkit',out=[];
 (async()=>{
 const b=await webkit.launch();
 try{
@@ -98,6 +98,25 @@ try{
     row.style=[await y()];await style.evaluate(e=>e.remove());await p.waitForTimeout(260);
     row.style.push(await y());row.again=await shot();
     row.stable=[...row.frame,...row.style,...row.again].every(n=>Math.abs(n-row.reading[0])<4);
+    step='back and forward';
+    const values=()=>p.evaluate(()=>['unit-key','kdc-lookup-brand','kdc-lookup-year','kdc-lookup-cap','kdc-lookup-state','kdc-lookup-setup','ac-mail-region'].map(id=>document.getElementById(id).value));
+    row.chosen=await values();
+    const url=p.url();
+    await p.goBack();
+    await p.waitForURL(u=>u.origin===origin&&u.pathname===path);
+    await q('#visit660 #kdc-region').waitFor({state:'attached'});
+    await p.waitForTimeout(300);
+    await p.goForward();await p.waitForURL(url);
+    await q('#unit-note strong').waitFor({state:'visible'});
+    await p.evaluate(()=>document.fonts.ready.then(()=>true));
+    await p.waitForTimeout(550);
+    row.restored=await values();
+    assert.deepEqual(row.restored,row.chosen);
+    assert.equal(row.restored[6],'tobata');
+    row.returnY=await shot();
+    assert(row.returnY.every(n=>n>65&&n<height-150&&Math.abs(n-row.returnY[0])<4),'forward view '+row.returnY);
+    assert.deepEqual(await values(),row.chosen);
+    await fit();
     row.final=await where();
     assert.equal(row.landed.history,row.final.history);
     assert.equal(row.landed.query,row.final.query);
