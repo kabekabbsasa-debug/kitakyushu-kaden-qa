@@ -3,55 +3,62 @@ const origin='https://kitakyushu-kaden.jp',engine='webkit',out=[];
 (async()=>{
 const b=await webkit.launch();
 try{
- for (const [width,height] of [[320,640],[390,844],[430,932]]){
-  for (const reducedMotion of ['reduce','no-preference']){
-   const row={engine,width,height,reducedMotion,path:'/drum-washing-machine',errors:[],failedLocal:[],frames:[],capture:false};
-   const ctx=await b.newContext({viewport:{width,height},isMobile:true,hasTouch:true,deviceScaleFactor:1,locale:'ja-JP',reducedMotion,serviceWorkers:'block'});
-   await ctx.route('**/*',route=>{const req=route.request(),url=new URL(req.url());return req.method()==='GET'&&url.origin===origin&&!/^\/(api|cdn-cgi)\//.test(url.pathname)?route.continue():route.abort()});
-   const p=await ctx.newPage();p.setDefaultTimeout(8000);p.setDefaultNavigationTimeout(35000);
-   p.on('pageerror',e=>row.errors.push(e.message.slice(0,140)));
-   p.on('response',res=>{if(new URL(res.url()).origin===origin&&res.status()>=400)row.failedLocal.push([res.status(),new URL(res.url()).pathname])});
-   const q=s=>p.locator(s),sel=(s,index)=>q(s).selectOption({index});
-   const go=async loc=>{await loc.evaluate(e=>e.scrollIntoView({block:'center',behavior:'instant'}));await p.waitForTimeout(160)};
-   const press=async loc=>{await go(loc);await loc.tap();await p.waitForTimeout(110)};
-   const card=q('#carry661'),summary=card.locator('summary'),voice=()=>q('#spoken661').textContent();
-   const frame=async()=>{const t=await card.boundingBox();return [Math.round(t.y),Math.round(t.y+t.height)]};
-   const pick=(n,index)=>q('#visit-check select[data-to]').nth(n).selectOption({index});
-   const search=async model=>{await q('#v-code').fill(model);await press(q('#v-found button').first());assert((await q('#v-pick strong').textContent()).includes(model))};
-   try{
-    const resp=await p.goto(origin+row.path);assert.equal(resp.status(),200);
-    await p.evaluate(()=>document.fonts.ready.then(()=>true));
-    await press(q('.skip661'));await p.waitForURL('**#carry-fields661');
-    assert(await q('#carry-fields661').isVisible());
-    await search('ES-S7J');await sel('#v-area',2);await pick(1,2);await pick(3,2);
-    assert.match(await voice(),/中間市[\s\S]*ES-S7J[\s\S]*73kg[\s\S]*固定ボルトがありません/);
-    await pick(1,1);assert.doesNotMatch(await voice(),/ボルトがありません/);
-    await pick(1,2);assert.match(await q('#v-result').innerText(),/ボルトなし/);
-    assert.match(await q('#v-mail').getAttribute('href'),/^\/contact\?type=drum#mail-form/);
-    const memo=await voice();
-    await press(summary);assert(await q('#spoken661').isVisible());assert.equal(await voice(),memo);
-    assert.match(memo,/受け取れますか[\s\S]*支払い/);
-    assert.equal(await q('#carry661 a').getAttribute('href'),'/about#payout-check');
-    await go(card);await card.locator('img').first().evaluate(el=>el.decode());await go(card);
-    await p.waitForTimeout(500);await go(card);
-    for(const delay of [0,490,510,1000,1000]){
-     if(delay)await p.waitForTimeout(delay);
-     row.frames.push(await frame());
+ const tests=[];
+ for(const width of [320,390,430])for(const method of ['click','tap'])for(const wait of [0,850])tests.push({width,method,wait});
+ async function exercise({width,method,wait}){
+  const height=844,path='/model/aircon/mitsubishi/msz-gv2223';
+  const row={engine,path,width,height,method,wait,errors:[],failedLocal:[]};
+  const c=await b.newContext({viewport:{width,height},isMobile:true,hasTouch:true,deviceScaleFactor:1,locale:'ja-JP',serviceWorkers:'block',reducedMotion:'no-preference'});
+  await c.route('**/*',rt=>{
+   const req=rt.request(),u=new URL(req.url());
+   if(req.isNavigationRequest()&&req.method()!=='GET')row.errors.push('unexpected navigation');
+   return u.origin===origin&&req.method()==='GET'&&!/^\/(api|cdn-cgi)\//.test(u.pathname)?rt.continue():rt.abort();
+  });
+  const p=await c.newPage(),q=s=>p.locator(s),f=n=>q('#kdc-'+n),val=n=>f(n).inputValue(),btn=q('#ac-mail-intent button').nth(1);
+  p.setDefaultTimeout(8500);p.setDefaultNavigationTimeout(29000);
+  p.on('pageerror',e=>row.errors.push(e.message.slice(0,140)));
+  p.on('response',z=>{if(z.status()>=400&&z.url().startsWith(origin+'/'))row.failedLocal.push(z.status()+' '+z.url().split('?')[0])});
+  try{
+    assert.equal((await p.goto(origin+path,{waitUntil:'domcontentloaded'})).status(),200);
+    for(const [n,v] of Object.entries({year:'2024',state:'good',parts:'yes',access:'high',region:'yahatanishi'}))await f(n).selectOption(v);
+    await q('a[href="/contact#mail-form"]:visible').first().click();await p.waitForURL('**/contact#mail-form');
+    await q('#catalog-review').waitFor();
+    assert.match(await val('model'),/MSZ-GV2223/);assert.equal(await val('area'),'北九州市八幡西区');
+    const original=await val('condition');
+    assert.match(original,/高所.*対象外/);assert.equal(await val('detail'),'');
+    await btn.evaluate(b=>{
+     window.trace=[];
+     for(const action of ['pointerdown','pointerup','click'])document.addEventListener(action,e=>{
+      const box=b.getBoundingClientRect();
+      window.trace.push({action,expected:b.contains(e.target),node:e.target.localName,y:Math.round(e.clientY),top:Math.round(box.top),scroll:Math.round(scrollY),documentTop:Math.round(box.top+scrollY),at:Math.round(performance.now()),focus:document.activeElement?.id||'-',viewport:Math.round(visualViewport.height),offset:Math.round(visualViewport.offsetTop)});
+     },true);
+    });
+    await f('detail').fill('午前希望');
+    if(wait)await p.waitForTimeout(wait);
+    if(method==='click')await btn.click();else await btn.tap();
+    const text=await val('detail');
+    row.trace=await p.evaluate(()=>window.trace);
+    row.typed=text.startsWith('午前希望');row.matched=row.trace.some(e=>e.action==='click'&&e.expected);
+    row.added=text.startsWith('午前希望\n')&&text.includes('高所での取り外しは依頼しません');
+    if(!row.added){
+     await p.waitForTimeout(900);
+     await btn.tap();const retried=await val('detail');
+     row.retry=retried.startsWith('午前希望\n')&&retried.includes('高所での取り外しは依頼しません');
     }
-    assert(row.frames.every(([top,bottom])=>top<height-90&&bottom>100),'lost text');
-    assert(row.frames.every(([top])=>Math.abs(top-row.frames[0][0])<4),'position moved');
-    assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
-    assert.equal(await voice(),memo);
-    await press(summary);assert(!await q('#spoken661').isVisible());
-    await press(summary);assert(await q('#spoken661').isVisible());assert.equal(await voice(),memo);
-    row.reopen=true;
-   }catch(e){row.errors.push(e.message.slice(0,220));}
-   row.pass=!!row.reopen&&!row.errors.length&&!row.failedLocal.length;
-   out.push(row);console.log('BROWSER_CASE '+JSON.stringify(row));await ctx.close();
-  }
+    assert(row.typed);
+    await f('area').fill('水巻町');await f('condition').fill(original+'\n室外機は別に保管');
+    await q('#catalog-review button').click();
+    assert.equal(await val('model'),'');assert.equal(await val('detail'),'午前希望');
+    assert.equal(await val('condition'),'室外機は別に保管');
+    assert.equal(await val('area'),'水巻町');assert.equal(await val('year'),'');
+    row.cancelled=true;
+   }catch(e){row.errors.push(e.message.slice(0,180))}
+   row.pass=!!row.added&&!!row.matched&&!!row.cancelled&&!row.errors.length&&!row.failedLocal.length;
+   out.push(row);console.log('BROWSER_CASE '+JSON.stringify(row));await c.close();
  }
+ await Promise.all([0,1].map(async i=>{for(let j=i;j<tests.length;j+=2)await exercise(tests[j])}));
 }finally{await b.close()}
-const pass=out.length===6&&out.every(x=>x.pass);
+const pass=out.length===12&&out.every(x=>x.pass);
 fs.mkdirSync('evidence',{recursive:true});
 fs.writeFileSync('evidence/summary.json',JSON.stringify({origin,pass,rows:out,frames:{}}));
 if(!pass)process.exitCode=1;
