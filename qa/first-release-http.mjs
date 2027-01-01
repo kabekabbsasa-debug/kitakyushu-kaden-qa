@@ -94,7 +94,7 @@ if(/^r(672|673)-/.test(r.request_id)){
 Object.assign(updated,{"/assets/ac-select.js": "e0b83ddbf3028feb62f948137a8bb125db929f7ee17cdd1e7e25a4b8a0448d1d"});
 Object.assign(mediaDigests,{});
 }
-if(/^r673-/.test(r.request_id))Object.assign(updated,{"/assets/ac-select.js": "393a158295bf7914c072bd53c5d7242b1678d010e6768a793bcc6689abdecd87", "/assets/unit-lookup.js": "0431bafef38de8f47e46584b21a45bb4473ce4f8ff84945867cbb38760ad6356"});
+if(/^r673-/.test(r.request_id))Object.assign(updated,{"/assets/ac-select.js": "80afa76142419c6229c9d6fcc6326805af681c05d30c2db40765311cc5a8c47c", "/assets/unit-lookup.js": "0431bafef38de8f47e46584b21a45bb4473ce4f8ff84945867cbb38760ad6356"});
 const verify=(p,t)=>{const expected=updated[p]||pins[p];if(expected)assert.equal(createHash('sha256').update(t).digest('hex'),expected,p+' content mismatch')};
 const origin=r.origin, canonicalOrigin='https://kitakyushu-kaden.jp';
 const dir='first-release-evidence';fs.mkdirSync(dir,{recursive:true});
