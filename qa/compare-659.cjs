@@ -1,5 +1,5 @@
 const {webkit}=require('playwright'),fs=require('node:fs'),assert=require('node:assert/strict');
-const origin='https://536d5755.kitakyushu-kaden.pages.dev',engine='webkit',out=[];
+const origin='https://72139398.kitakyushu-kaden.pages.dev',engine='webkit',out=[];
 (async()=>{
 const b=await webkit.launch();
 try{
