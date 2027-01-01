@@ -7037,7 +7037,11 @@ const laneB661=async()=>{
        await q('#kdc-y-r1-reset').click();assert.equal(await q(west).count(),17);
       }
       if(!local && js){
-       step='deadline';assert.equal(await q('main a[href="/aircon-removal#removal-note"]:not(.choice660)').count(),2);
+       step='deadline';assert.equal(await q('main a[href="/aircon-removal#removal-note"]:not(.choice660)').count(),/^r668-/.test(r.request_id)?3:2);
+       if(/^r668-/.test(r.request_id)){
+         assert.equal(await q('main a.moving668[href="/aircon-removal#removal-note"]').count(),1);
+         assert.equal(await q('main a[href="/aircon-removal#removal-note"]:not(.choice660):not(.moving668)').count(),2);
+       }
        await q('main a[href="/aircon-removal#removal-note"]:not(.choice660)').first().click();
        await p.waitForURL('**/aircon-removal#removal-note');await q('#rv-power').waitFor({state:'visible'});
        assert(await q('#removal-note').evaluate(n=>n.open));row.deadline=true;
