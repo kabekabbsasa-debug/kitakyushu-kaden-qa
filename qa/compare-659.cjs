@@ -1,12 +1,12 @@
 const {webkit}=require('playwright'),fs=require('node:fs'),assert=require('node:assert/strict');
-const origin='https://9498d532.kitakyushu-kaden.pages.dev',engine='webkit',out=[];
+const origin='https://cb65e387.kitakyushu-kaden.pages.dev',engine='webkit',out=[];
 (async()=>{
 const b=await webkit.launch();
 try{
  fs.mkdirSync('evidence',{recursive:true});
  const rows=out,r={origin};
- for(const mode of ['original','keep','reset','clear','original','reset']){
-  const width=390, reducedMotion='reduce';
+ for(const width of [390,320,430])for(const reducedMotion of ['reduce','no-preference']){
+  const mode='actual';
   const via='photo';
   const previous=via==='switch'||via==='manual',manual=via==='manual';
   const height=width===320?640:844,path=previous?'/model/aircon/toshiba/ras-h221m':'/model/aircon/hitachi/ras-gt5626d';
@@ -58,6 +58,19 @@ try{
    if(via==='photo'){
     step='general capture';
     await p.evaluate(()=>document.fonts.ready.then(()=>true));
+    const where=async()=>p.evaluate(()=>({hash:location.hash,query:location.search,history:history.length,scroll:Math.round(scrollY),heading:Math.round(document.getElementById('kdc-lookup-heading').getBoundingClientRect().top)}));
+    if(reducedMotion==='no-preference'){
+     // Wait for the link's own smooth landing before starting the manual scroll.
+     const arrival=[await where()];
+     for(let i=0;i<18;i++){
+      await p.waitForTimeout(110);arrival.push(await where());
+      if(arrival.length>3&&arrival.slice(-3).every(x=>x.heading===arrival.at(-1).heading&&x.heading>0&&x.heading<height))break;
+     }
+     row.arrival=arrival.map(a=>a.heading);
+     assert(arrival.slice(-3).every(x=>x.heading===arrival.at(-1).heading&&x.heading>0&&x.heading<height));
+    }
+    row.landed=await where();
+    assert.equal(row.landed.hash,'#kdc-aircon-price-lookup');
     await q('#kdc-lookup-model').evaluate(e=>window.scrollBy({top:e.getBoundingClientRect().top-116,behavior:'instant'}));
     await p.waitForTimeout(350);await fit();
     const y=async()=>Math.round((await q('#kdc-lookup-model').boundingBox()).y);
@@ -70,11 +83,9 @@ try{
     row.reading=await measureReading();
     const state=()=>p.evaluate(()=>({hash:location.hash,focus:document.activeElement.tagName,lookup:Math.round(document.querySelector('#kdc-aircon-price-lookup').getBoundingClientRect().top),scroll:Math.round(scrollY),history:history.length,doc:document.body.scrollHeight}));
     row.before=await state();
-    await p.evaluate(mode=>{
-      const url=location.href,state=history.state;
-      if(mode==='clear'||mode==='reset')history.replaceState(state,'',location.pathname+location.search);
-      if(mode==='reset'||mode==='keep')history.replaceState(state,'',url);
-    },mode);
+    row.readAt=await where();
+    assert.equal(row.landed.history,row.readAt.history);
+    assert.equal(row.landed.query,row.readAt.query);
     const shot=async()=>{
      const first=await y();
      await p.screenshot({path:'evidence/lookup-'+rows.length+'.png',caret:'initial'});
@@ -82,12 +93,14 @@ try{
      return [first,after,await y()];
     };
     row.frame=await shot();row.after=await state();
-    const slide=async()=>{await q('#kdc-lookup-model').evaluate(e=>window.scrollBy({top:e.getBoundingClientRect().top-116,behavior:'instant'}));await p.waitForTimeout(500)};
-    await slide();
+
     const style=await p.addStyleTag({content:'body {}'});await p.waitForTimeout(260);
     row.style=[await y()];await style.evaluate(e=>e.remove());await p.waitForTimeout(260);
-    row.style.push(await y());await slide();row.again=await shot();
+    row.style.push(await y());row.again=await shot();
     row.stable=[...row.frame,...row.style,...row.again].every(n=>Math.abs(n-row.reading[0])<4);
+    row.final=await where();
+    assert.equal(row.landed.history,row.final.history);
+    assert.equal(row.landed.query,row.final.query);
     assert.equal(await v('#unit-key'),slug);assert.match(await v('#kdc-lookup-state'),/故障/);
    }else{
     step='replace model on general';
@@ -123,6 +136,9 @@ try{
     assert.doesNotMatch(extra,/GT5626D|H221M|戸畑区|高所|特殊|5\.6kW|故障/);
    }
    row.matched=true;
+   assert(row.stable,'position moved');
+   assert.equal(row.readAt.hash,'');
+   assert.equal(row.final.hash,'');
   }catch(e){row.errors.push(step+' '+e.message.slice(0,240))}
   row.pass=!row.errors.length&&!row.failedLocal.length;rows.push(row);console.log('BROWSER_CASE '+JSON.stringify(row));await c.close();
  }
