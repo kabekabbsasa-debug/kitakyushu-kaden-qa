@@ -1,5 +1,5 @@
 const {webkit}=require('playwright'),fs=require('node:fs'),assert=require('node:assert/strict');
-const origin='https://58a9a0cd.kitakyushu-kaden.pages.dev',engine='webkit',out=[];
+const origin='https://6ceba2f8.kitakyushu-kaden.pages.dev',engine='webkit',out=[];
 (async()=>{
 const b=await webkit.launch();
 try{
@@ -45,20 +45,24 @@ try{
     await press(summary);assert(!await q('#spoken661').isVisible());
     await press(summary);assert(await q('#spoken661').isVisible());assert.equal(await voice(),memo);
     row.reopen=true;
-    // Reproduce the screenshot separately, after the uninterrupted reading check.
-    row.photoChecks=[];
-    for(const method of ['default','caret-visible','blurred']){
-      await go(card);await p.waitForTimeout(500);
-      const state=async()=>p.evaluate(()=>{const a=document.activeElement;return [Math.round(document.querySelector('#carry661').getBoundingClientRect().top),Math.round(scrollY),a.tagName,a.id,a.dataset.to||'',location.hash]});
-      const record={method,before:await state()};
-      if(method==='blurred')await p.evaluate(()=>document.activeElement.blur());
-      record.at=await state();
-      await p.screenshot(method==='caret-visible'?{caret:'initial'}:{});
-      record.after=await state();
-      await p.waitForTimeout(270);record.rest=await state();
-      record.stable=[record.at,record.after,record.rest].every(a=>Math.abs(a[0]-record.before[0])<4);
-      row.photoChecks.push(record);
-    }
+    row.checks=[];
+    const state=async()=>p.evaluate(()=>{const y=sel=>Math.round(document.querySelector(sel).getBoundingClientRect().y);return {view:innerHeight,top:y('#carry661'),fields:y('#carry-fields661'),scroll:Math.round(scrollY),height:document.body.scrollHeight,hash:location.hash,focus:document.activeElement.tagName}});
+    const run=async(label,fn)=>{
+      await go(card);await p.waitForTimeout(480);const before=await state();
+      await fn();await p.waitForTimeout(350);
+      const after=await state();row.checks.push({label,before,after,stable:Math.abs(before.top-after.top)<6});
+      assert.equal(await voice(),memo);
+    };
+    await run('toolbar',async()=>{
+      await p.setViewportSize({width,height:height-48});await p.waitForTimeout(320);
+      row.shrunk=await state();await p.setViewportSize({width,height});
+    });
+    await run('style',async()=>{
+      const style=await p.addStyleTag({content:'html body * { caret-color: transparent !important }'});await p.waitForTimeout(280);await style.evaluate(el=>el.remove());
+    });
+    await run('photo',async()=>{await p.screenshot()});
+    await run('focus',async()=>{await p.bringToFront();await p.screenshot({caret:'initial'})});
+    await run('fragment-location',async()=>{await p.evaluate(()=>history.replaceState(history.state,'',location.pathname+location.search));await p.screenshot();});
     row.stillSelected=(await voice())===memo;
     assert(row.stillSelected);
    }catch(e){row.errors.push(e.message.slice(0,220));}
