@@ -4219,6 +4219,7 @@ async()=>{
      step='conversation';
      const memo=await voice();
      await press(summary);assert(await q('#spoken661').isVisible());assert.equal(await voice(),memo);
+     if(key==='drum')assert.equal(new URL(p.url()).hash,'','obsolete input target');
      assert.match(memo,/受け取れますか[\s\S]*当日までに何を準備/);assert.doesNotMatch(memo,/支払いはいつ|どなたが担当/);await fit();
      assert.equal(await q('#carry661 a').getAttribute('href'),'/about#payout-check');
      const shown=key==='wash'&&width===390;
